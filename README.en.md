@@ -16,7 +16,7 @@ Tested Hardware:
 |----|----|---|
 |MIPSLE|Xiaomi R3G|Mediatek MT7621AT 880MHz Dual Core,256MB RAM,128MB Flash，USB 3.0|
 |X86-64|HP t420 thin Client|AMD GX-209JA 1GHz Dual Core,2GB RAM,8GB USB Flash,USB2.0|
-|打印机|HP LaserJet M1005|Laser,Monochrome,MFP,USB,Host-Rendered|
+|Printer|HP LaserJet M1005|Laser,Monochrome,MFP,USB,Host-Rendered|
 
 ## At a glance
 
