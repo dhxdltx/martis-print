@@ -1,0 +1,78 @@
+Martis Print — licensing
+====================================
+
+This repository is an OpenWrt package feed that produces three installable
+modules: the print/scan server itself, the printer driver pack, and the LuCI
+web interface.
+
+Outbound license of first-party code
+------------------------------------
+
+All code authored for this project (the `martis-print` daemon, `printscan`,
+`luci-app-martis-print`, the `pjpipe` page pipeline, the system-default
+routines, the packaging recipes in every `Makefile`, and the init/config
+scripts under `files/`) is licensed under the
+
+    GNU General Public License, version 2 or (at your option) any later version
+    SPDX-License-Identifier: GPL-2.0-or-later
+
+The full text is in `LICENSES/GPL-2.0.txt`.
+
+"Or later" is deliberate, not boilerplate: this feed ships binaries built from
+GPL-3.0 (AirSane) and AGPL-3.0 (Ghostscript) sources in the same distribution.
+Keeping every first-party file at `GPL-2.0-or-later` means the whole
+distribution can lawfully be conveyed under GPLv3 when a single combined
+license is needed (see LICENSES/GPL-3.0.txt). A `GPL-2.0-only` file would
+create an unresolvable conflict with those components.
+
+Third-party components
+----------------------
+
+Bundled, vendored or downloaded at build time; each keeps its own upstream
+license and copyright:
+
+    Component                              License                Text
+    -------------------------------------  ---------------------  ---------------------
+    Ghostscript 10.05.1                     AGPL-3.0-or-later      LICENSES/AGPL-3.0.txt
+    AirSane (SimulPiscator)                 GPL-3.0-or-later       LICENSES/GPL-3.0.txt
+    foo2xqx / foo2zjs (R. Richardson)       GPL-2.0-or-later       LICENSES/GPL-2.0.txt
+    JBIG-KIT 2.1 (Markus Kuhn)              GPL-2.0-or-later       LICENSES/GPL-2.0.txt
+    sane-backends hpljm1005 backend         GPL-2.0-or-later,      LICENSES/GPL-2.0.txt
+      (Philippe Rétornaz / SANE project)     SANE linking exception
+    LuCI framework (OpenWrt)                Apache-2.0             LICENSES/Apache-2.0.txt
+
+Per-component details — exact upstream version, source URL, hash, whether we
+patch it, and what the license obliges us to do — are in
+`THIRD-PARTY-NOTICES.md`.
+
+Runtime dependencies that are *not* bundled here (avahi, dbus, libusb, libsane,
+libjpeg-turbo, libpng, zlib, libstdc++) are installed by `opkg` from the
+distribution's own repository and carry their own licenses; they are listed in
+`THIRD-PARTY-NOTICES.md` for completeness.
+
+Source availability
+-------------------
+
+GPL-2.0 §3, GPL-3.0 §6 and AGPL-3.0 §6 require that whoever receives a binary
+also be able to get the corresponding source. Every release therefore
+publishes, next to the `.ipk` / `.apk` files:
+
+    martis-print-<version>-source.tar.gz   complete source of this feed,
+                                          including all vendored and patched
+                                          third-party trees
+    SHA256SUMS                            checksums of every published file
+    SOURCE-OFFER.txt                      written offer + how to request the
+                                          source on physical media
+
+`scripts/mksource-release.sh` builds that tarball; the CI workflow attaches it
+to every GitHub release. If you received a device with this software
+preinstalled and cannot find the source, open an issue in this repository or
+write to the maintainer address in `PKG_MAINTAINER`.
+
+No warranty
+-----------
+
+    This program is distributed in the hope that it will be useful, but WITHOUT
+    ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+    FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License for
+    more details.

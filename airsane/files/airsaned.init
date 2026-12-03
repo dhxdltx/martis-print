@@ -1,0 +1,29 @@
+#!/bin/sh /etc/rc.common
+#
+# procd init script for AirSane (eSCL / AirScan scan server).
+#
+START=89
+STOP=11
+USE_PROCD=1
+
+PROG=/usr/bin/airsaned
+
+start_service() {
+	config_load airsane
+	config_get_bool enabled main enabled 1
+	[ "$enabled" = "1" ] || return 0
+
+	procd_open_instance airsaned
+	# AirSane reads its device options from --options-file (default is already
+	# /etc/airsane/options.conf); it does NOT accept the short -c flag, so we
+	# pass the long form explicitly to avoid an immediate "unknown option" exit.
+	procd_set_param command "$PROG" --options-file=/etc/airsane/options.conf
+	procd_set_param respawn
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+service_triggers() {
+	procd_add_reload_trigger airsane
+}

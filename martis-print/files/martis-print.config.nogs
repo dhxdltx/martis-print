@@ -1,0 +1,82 @@
+# /etc/config/martis-print -- 默认配置（withoutgs 变体）
+#
+# 本文件只用于 martis-print-nogs 包（不含 Ghostscript 的构建），与完整版的
+# files/martis-print.config 唯一的实质差别是 option render '0'：
+# 没有 gs 时 PS/PDF 根本无法转换，默认关掉可以让"发 PDF 被拒"这件事在
+# 配置层面就写清楚，而不是等运行时才发现 /usr/bin/gs 不存在。
+#
+# 反过来，如果用户事后装了 printserver-gs，只要：
+#     uci set martis-print.print.render='1'
+#     uci commit martis-print && /etc/init.d/martis-print restart
+# 就能升级成完整能力（此时 martis-print-nogs + printserver-gs ≈ 完整版）。
+#
+# 其余选项与完整版逐字一致，避免两套默认值漂移；改完整版时请同步本文件。
+
+config main 'main'
+	option enabled '1'
+	option enable_scan '1'
+	option status_file '/var/run/martis-print/status.json'
+	option snmp_host ''
+	# Rebind the usblp driver after a scan released the printer interface.
+	# Keep this on, otherwise one SANE/eSCL scan leaves printing dead.
+	option usb_guard '1'
+
+config print 'print'
+	# Raw 9100 (HP JetDirect / "socket") print service.
+	option enabled '1'
+	option port '9100'
+	option device '/dev/usb/lp0'
+	# auto: sniff the stream (raw passed through, PBM/PS/PDF rendered)
+	# raw : never touch the data (client must already speak the printer language)
+	# xqx : always run the gs -> encoder chain (host-based printers)
+	option mode 'auto'
+	# printer language (see the full config for the value list). Withoutgs
+	# has nothing to convert with, so this only matters for "ps": a
+	# PostScript printer then accepts PS jobs as passthrough.
+	option type 'auto'
+	# withoutgs 变体固定为纯转发：本包不带 Ghostscript，PS/PDF 任务会被
+	# 明确拒绝并记进状态页，不会静默丢掉。装了 printserver-gs 后改成 1
+	# 即可获得完整渲染能力。
+	option render '0'
+	option resolution '600x600'
+	option paper 'A4'
+	# Colour engine: auto | 1 | 0 (irrelevant here: render=0 passes bytes
+	# through, so gs never picks a device).
+	option color 'auto'
+	# Encoder override; empty = /usr/bin/<encoder> by type name.
+	option encoder ''
+	option gs '/usr/bin/gs'
+	# Parallel page preprocessing for PS/PDF jobs: Ghostscript renders one
+	# page while N encoder processes encode the previous pages at the same
+	# time. 0 = auto (one worker per physical core, capped by free RAM and by
+	# free space on /tmp), 1 = classic single-process "gs | encoder"
+	# pipeline, 2..8 = explicit worker count (still RAM-capped).
+	# Cost per page in flight is ~8.3 MB at 600 dpi (two copies: the spool
+	# file on tmpfs and the encoder's raster), so a 128 MB router lands on 2
+	# while a 4-core / 8-core ARM or x86 box uses all cores.
+	option workers '0'
+
+config ipp 'ipp'
+	# IPP/1.1 print endpoint (AirPrint / IPP Everywhere). Advertised over
+	# mDNS by avahi as _ipp._tcp; iOS and macOS print to it without any
+	# driver installed. Documents arrive as PDF, PS or JPEG and go through
+	# the same gs -> encoder pipeline as the raw 9100 port.
+	# In the withoutgs build the IPP endpoint still works, but only for
+	# clients that send a language the printer already understands
+	# (PostScript, PCL); PDF-only clients (iOS) need the full build.
+	option enabled '1'
+	option port '631'
+	# Name shown in the AirPrint / Mopria print dialog (and in mDNS).
+	option name 'Martis Print'
+	option model 'HP LaserJet M1005'
+	option location 'OpenWrt'
+	# Leave empty to derive a stable UUID from the LAN MAC address.
+	option uuid ''
+
+config scan 'scan'
+	# Defaults for the LuCI "test scan" button (eSCL clients keep using the
+	# settings they negotiate themselves). Results are written to /tmp/scans
+	# (tmpfs) and purged automatically.
+	option dpi '200'
+	option mode 'gray'
+	option keep_minutes '10'

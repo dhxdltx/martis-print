@@ -1,0 +1,12 @@
+# 仓库内一律 LF：LuCI 的 .htm/.lua 一旦含 CR，模板解析器直接报 "unfinished string"。
+* text=auto eol=lf
+
+# 二进制
+*.png binary
+*.jpg binary
+*.pdf binary
+*.ipk binary
+*.apk binary
+*.so binary
+*.bin binary
+*.o binary

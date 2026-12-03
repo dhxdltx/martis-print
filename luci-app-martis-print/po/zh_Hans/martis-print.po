@@ -1,0 +1,897 @@
+# Chinese (Simplified) translation of Martis Print.
+#
+# The source strings in luasrc/ are English; this file is the only place
+# Chinese lives.  Regenerate the msgid list with scripts/check-i18n.sh.
+msgid ""
+msgstr ""
+"Project-Id-Version: luci-app-martis-print\n"
+"Language: zh_Hans\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid " (driver not installed, cannot print)"
+msgstr "（驱动未安装，现在打不出来）"
+
+msgid "%s %s | reported languages: %s | suggested type: %s"
+msgstr "%s %s ｜ 自报语言：%s ｜ 建议类型：%s"
+
+msgid "%s (currently rendering %s)"
+msgstr "%s（当前按%s渲染）"
+
+msgid "(auto)"
+msgstr "（自动识别）"
+
+msgid "(no device selected, epson will be used)"
+msgstr "（未选设备，将按 epson）"
+
+msgid "(no printer)"
+msgstr "（无打印机）"
+
+msgid "(not reported)"
+msgstr "（未报告）"
+
+msgid ", colour"
+msgstr "，彩色"
+
+msgid "1 - single-process pipeline (lowest memory)"
+msgstr "1 — 单进程流水线（最省内存）"
+
+msgid "1200 x 600 dpi (sharpest)"
+msgstr "1200 x 600 dpi（最清晰）"
+
+msgid "300 x 300 dpi (lowest resource use)"
+msgstr "300 x 300 dpi（省资源）"
+
+msgid "600 x 600 dpi (recommended)"
+msgstr "600 x 600 dpi（推荐）"
+
+msgid "8 - maximum"
+msgstr "8 — 上限"
+
+msgid ""
+"Affects only how host-based and PCL/PS targets are rendered: when on,"
+" Ghostscript emits CMYK bitmaps (bitcmyk), when off 1-bit monochrome ones"
+" (pbmraw). For colour the encoder also receives -c (its input is"
+" headerless CMYK planes) and -g width x height (a CMYK stream carries no"
+" size header); missing either one yields a short file header and nothing"
+" on paper. Models containing Color / magicolor / CLP- / CLX- are detected"
+" as colour automatically; for types that are inherently colour (qpdl /"
+" lava / hp ...) do not switch this off when the model cannot be detected."
+" The 'Standard - PCL5c / PCL6c' entries are colour by definition and"
+" ignore this setting."
+msgstr ""
+"只影响“主机型”和 PCL/PS 目标的渲染方式：开启时 Ghostscript 输出 CMYK 位图（bitcmyk），关闭时输出 1"
+" 位黑白位图（pbmraw）。彩色时编码器还会收到 -c（输入是无头的 CMYK 平面）和 -g 宽x高（CMYK"
+" 流里没有尺寸头），这两项缺一个就会只出一小段文件头、打不出东西。型号里带 Color / magicolor / CLP- / CLX-"
+" 的打印机会被自动判为彩色；本来就是彩色的类型（qpdl / lava / hp 等）在机型判断不出时不建议手动关掉。“标准 · PCL5c /"
+" PCL6c”这两项本身就代表彩色，不受这里影响。"
+
+msgid "AirPrint / Mopria printer"
+msgstr "AirPrint / Mopria 打印机"
+
+msgid "Backend"
+msgstr "后端"
+
+msgid "Martis Print"
+msgstr "Martis"
+
+msgid "Bitmap bridge pbm2raster is missing"
+msgstr "缺少位图转换桥 pbm2raster"
+
+msgid "Broadcast name"
+msgstr "广播名称"
+
+msgid "Clear results"
+msgstr "清除结果"
+
+msgid "Colour"
+msgstr "彩色"
+
+msgid "Colour mode"
+msgstr "色彩模式"
+
+msgid "Colour printing"
+msgstr "彩色打印"
+
+msgid ""
+"Comes from the printer's IEEE 1284 device ID (the CMD field lists the"
+" languages it claims), read periodically by the status daemon. This is"
+" advisory only and never changes the settings above; after swapping or"
+" plugging in a printer, restart the print service on the status page so"
+" it is detected again."
+msgstr ""
+"来自打印机的 IEEE 1284 设备标识（CMD"
+" 字段列出它自己声称支持的语言），由打印状态服务定期读取。这只是“建议”，不会自动改动上面的设置；换过打印机或刚插上打印机后，请到状态页重启一次打印服务，让它按新机型重新识别。"
+
+msgid "Consumables"
+msgstr "耗材状态"
+
+msgid ""
+"Defaults for the 'Test scan' button on the status page. Results are"
+" written to RAM only (/tmp/scans) and removed after the retention time"
+" below, so flash is never used."
+msgstr "状态页“测试扫描”按钮的默认参数。扫描结果只写入内存（/tmp/scans），按下面的保留时长自动清理，不占用 flash。"
+
+msgid "Dependency installation"
+msgstr "依赖安装状态"
+
+msgid "Detection failed"
+msgstr "检测失败"
+
+msgid "Device (Ghostscript native driver)"
+msgstr "设备（Ghostscript 原生驱动）"
+
+msgid "Device disconnected"
+msgstr "设备连接中断"
+
+msgid "Device error"
+msgstr "设备故障"
+
+msgid "Diagnostics"
+msgstr "问题诊断"
+
+msgid "Disable"
+msgstr "禁用"
+
+msgid "Disabled"
+msgstr "未启用"
+
+msgid "Display name (the printer name clients see)"
+msgstr "显示名称（客户端中看到的打印机名）"
+
+msgid ""
+"Drivers not installed on this machine: %s. The types that need them are"
+" hidden above -- install the package and reload this page."
+msgstr "本机未安装的驱动：%s。依赖它们的类型已从上面隐藏 —— 装上该包后刷新本页就会出现。"
+
+msgid "Effect of the current type"
+msgstr "当前类型的效果"
+
+msgid "Enable"
+msgstr "启用"
+
+msgid "Enable IPP (AirPrint / Mopria)"
+msgstr "启用 IPP（AirPrint / Mopria）"
+
+msgid "Enable eSCL scanning (AirScan)"
+msgstr "启用 eSCL 扫描（AirScan）"
+
+msgid "Enable print server"
+msgstr "启用打印服务"
+
+msgid "Enable the raw 9100 print service"
+msgstr "启用 9100 原始打印服务"
+
+msgid "Encoder %s is missing"
+msgstr "缺少编码器 %s"
+
+msgid "Failed to start the scan"
+msgstr "启动扫描失败"
+
+msgid "Ghostscript re-rendering: off (data passed through)"
+msgstr "Ghostscript 重渲染：关闭（数据直通）"
+
+msgid "Ghostscript re-rendering: on"
+msgstr "Ghostscript 重渲染：开启"
+
+msgid "Host-based - Brother HBP/GDI: HL-2130/2140/2220/2230/2240(D)/2260"
+msgstr "主机型 · Brother HBP/GDI —— HL-2130/2140/2220/2230/2240(D)/2260"
+
+msgid ""
+"Host-based - HBPL2: Dell 1355/C1765, Epson AcuLaser, Fuji Xerox"
+" DocuPrint, Xerox 3045/6015"
+msgstr ""
+"主机型 · HBPL2 —— Dell 1355/C1765、Epson AcuLaser、Fuji Xerox DocuPrint、Xerox"
+" 3045/6015"
+
+msgid "Host-based - HP XQX: LaserJet M1005/M1120, P1005-P2014, M1212nf"
+msgstr "主机型 · HP XQX —— LaserJet M1005/M1120、P1005~P2014、M1212nf"
+
+msgid "Host-based - HP ZjStream colour: Color LaserJet 1600/2600n/CP1215"
+msgstr "主机型 · HP ZjStream 彩色 —— Color LaserJet 1600/2600n/CP1215"
+
+msgid "Host-based - Hiperc: Oki C301-C5800, Olivetti d-Color P160W"
+msgstr "主机型 · Hiperc —— Oki C301~C5800、Olivetti d-Color P160W"
+
+msgid ""
+"Host-based - LAVA -z0: KM magicolor 2490MF/2530DL, Xerox Phaser 6115MFP"
+msgstr "主机型 · LAVA -z0 —— KM magicolor 2490MF/2530DL、Xerox Phaser 6115MFP"
+
+msgid "Host-based - LAVA -z1: KM magicolor 2480MF"
+msgstr "主机型 · LAVA -z1 —— KM magicolor 2480MF"
+
+msgid ""
+"Host-based - LAVA -z2: KM magicolor 1600W/1680MF/1690MF/4690MF, Oki"
+" C110, Phaser 6121MFP"
+msgstr ""
+"主机型 · LAVA -z2 —— KM magicolor 1600W/1680MF/1690MF/4690MF、Oki"
+" C110、Phaser 6121MFP"
+
+msgid "Host-based - Lexmark SLX: Lexmark C500"
+msgstr "主机型 · Lexmark SLX —— Lexmark C500"
+
+msgid "Host-based - OAK -z0: HP Color LaserJet 1500"
+msgstr "主机型 · OAK -z0 —— HP Color LaserJet 1500"
+
+msgid "Host-based - OAK -z1: Kyocera KM-1635/KM-2035 (rotated 90 degrees)"
+msgstr "主机型 · OAK -z1 —— Kyocera KM-1635/KM-2035（旋转 90°）"
+
+msgid "Host-based - QPDL -z1: Samsung CLP-600"
+msgstr "主机型 · QPDL -z1 —— Samsung CLP-600"
+
+msgid "Host-based - QPDL -z2: Samsung CLP-310/315/325/610, CLX-3175"
+msgstr "主机型 · QPDL -z2 —— Samsung CLP-310/315/325/610、CLX-3175"
+
+msgid "Host-based - QPDL -z3: Samsung CLP-365/620"
+msgstr "主机型 · QPDL -z3 —— Samsung CLP-365/620"
+
+msgid ""
+"Host-based - Samsung QPDL -z0: CLP-300, CLX-2160/3160, Xerox Phaser 6110"
+msgstr "主机型 · Samsung QPDL -z0 —— CLP-300、CLX-2160/3160、Xerox Phaser 6110"
+
+msgid ""
+"Host-based - Samsung SPL: SCX-4x21S series (4321/4521/4321NS/4521HS),"
+" SCX-4200/4500"
+msgstr ""
+"主机型 · Samsung SPL —— SCX-4x21S 系列（4321/4521/4321NS/4521HS）、SCX-4200/4500"
+
+msgid ""
+"Host-based - ZjStream -z0: Minolta magicolor 2200/2300/2430, LaserJet"
+" 1000/1005"
+msgstr ""
+"主机型 · ZjStream -z0 —— Minolta magicolor 2200/2300/2430、LaserJet"
+" 1000/1005"
+
+msgid "Host-based - ZjStream -z1: LaserJet 1018/1020/1022, P2035, M1319"
+msgstr "主机型 · ZjStream -z1 —— LaserJet 1018/1020/1022、P2035、M1319"
+
+msgid "Host-based - ZjStream -z2: LaserJet Pro P1102/P1566/P1606dn"
+msgstr "主机型 · ZjStream -z2 —— LaserJet Pro P1102/P1566/P1606dn"
+
+msgid "Host-based - ZjStream -z3: LaserJet Pro CP1025nw"
+msgstr "主机型 · ZjStream -z3 —— LaserJet Pro CP1025nw"
+
+msgid "host rendering - always convert before sending"
+msgstr "主机渲染 — 一律转换后发送"
+
+msgid "IPP port"
+msgstr "IPP 端口"
+
+msgid "Idle"
+msgstr "待机中"
+
+msgid "Initializing"
+msgstr "初始化中"
+
+msgid "Installed"
+msgstr "已安装"
+
+msgid "Keep results (minutes)"
+msgstr "结果保留（分钟）"
+
+msgid ""
+"Leave empty to derive a stable UUID from the LAN MAC address, so clients"
+" keep recognising the same printer after a reboot."
+msgstr "留空则根据局域网 MAC 自动派生一个固定 UUID，这样客户端重启后仍认作同一台打印机。"
+
+msgid "Location"
+msgstr "位置"
+
+msgid "Low toner"
+msgstr "碳粉不足"
+
+msgid "Missing"
+msgstr "缺失"
+
+msgid "Missing dependency: %s (%s)"
+msgstr "缺少依赖：%s（%s）"
+
+msgid "Model description"
+msgstr "型号描述"
+
+msgid "Native - Brother HL-1240 series: HL-1030/1240"
+msgstr "原生 · Brother HL-1240 系列 —— HL-1030/1240"
+
+msgid "Native - Brother HL-1250 series: HL-1050/1070/1250/1270N"
+msgstr "原生 · Brother HL-1250 系列 —— HL-1050/1070/1250/1270N"
+
+msgid ""
+"Native - dot matrix / legacy inkjet / legacy laser: pick the model under"
+" Device below"
+msgstr "原生 · 针式打印机 / 老式喷墨 / 老式激光 —— 具体机型由下面“设备”一项选"
+
+msgid "Native drivers unavailable: %s"
+msgstr "原生驱动不可用：%s"
+
+msgid "No issues detected."
+msgstr "未发现明显问题。"
+
+msgid "No model description file (%s/*.ppd)"
+msgstr "缺少机型描述文件（%s/*.ppd）"
+
+msgid "No printer detected"
+msgstr "未检测到打印机"
+
+msgid ""
+"No self-reported information (printer not connected, or the status"
+" daemon is not running)"
+msgstr "未读到打印机自报信息（打印机未连接，或打印状态服务未运行）"
+
+msgid ""
+"Note: /usr/bin/gs is missing (printserver-gs is not installed), so"
+" PCL/PS types only work when clients send the printer's native data;"
+" PDF/PostScript cannot be converted."
+msgstr ""
+"注意：本机没有 /usr/bin/gs（printserver-gs 未安装），PCL/PS"
+" 类型只能靠客户端直接发送打印机原生数据，PDF/PostScript 转不了。"
+
+msgid "Offline"
+msgstr "离线"
+
+msgid ""
+"On: PDF/PostScript is rendered to a bitmap and then encoded for the"
+" printer -- best compatibility (AirPrint, iOS, Word, browsers all work),"
+" at a cost in CPU and RAM. Off: every byte goes straight to the printer"
+" (no gs, no encoder), cheapest, but PDF/PS jobs are rejected and clients"
+" must send the printer's native format."
+msgstr ""
+"开启：PDF/PostScript 先渲染成位图再编码给打印机，兼容性最好（AirPrint、iOS、Word、浏览器都可用），需要 CPU"
+" 与内存。关闭：所有字节直接送打印机（不跑 gs、不跑编码器），最省资源，但 PDF/PS 任务会被拒绝，客户端必须发送打印机原生格式。"
+
+msgid ""
+"Only effective when the printer type is legacy. Each device has its own"
+" fixed raster grid (Epson dot matrix 240x72, HP DeskJet 1600 600x600,"
+" ...), so there is no rendering resolution to pick here -- a dot-matrix"
+" driver interleaves a fixed grid, and another value produces a skewed or"
+" half-height page rather than a blurry one. The list comes from %s and"
+" shows only devices really compiled into this Ghostscript build; add a"
+" model by editing that file, no reinstall needed."
+msgstr ""
+"只有在“打印机类型”选 legacy 时生效。每台设备的分辨率是它自己固定的栅格（例如 Epson 针式 240×72、HP DeskJet"
+" 1600 600×600），这里不提供“渲染分辨率”选择 —— 针式驱动按固定栅格交织，换一个数值出来的是歪页或半高页，不是模糊页。列表内容来自"
+" %s，只显示这一版 Ghostscript 真的编进去的设备；想加机型就改这个文件，不用重装软件。"
+
+msgid ""
+"Only effective when the printer type is spl. Two SCX models in the same"
+" shell can carry different protocols, so a wrong choice prints blank"
+" pages rather than burning paper -- if nothing comes out, try another"
+" entry first. SCX-4321/4321NS/4521/4521HS are all the SCX-4x21S series"
+" (they differ only in fax/scan features), so pick the first entry. To"
+" support a model that is not listed, copy the matching .ppd from the"
+" upstream SpliX ppd/ directory into %s and reload this page -- no"
+" reinstall needed."
+msgstr ""
+"只有在“打印机类型”选 spl 时生效。三星 SCX 系列同一个外壳下可能装着不同协议，所以这里选错只会打出空白页，不会烧纸 ——"
+" 打不出来先换这一项再试。SCX-4321/4321NS/4521/4521HS 都是 SCX-4x21S"
+" 系列（差别只在传真/扫描功能），选第一项即可。要支持列表外的机型：把 SpliX 上游 ppd/ 目录里对应的 .ppd 复制到 %s"
+" 后刷新本页，不用重装软件。"
+
+msgid "Only needed for printers that report consumables via SNMP."
+msgstr "仅当打印机通过 SNMP 上报耗材时才需要填写。"
+
+msgid ""
+"Only xqx (host-based/GDI) types have an encoding stage to parallelise:"
+" PS/PDF jobs are split across several foo2xqx processes encoding at the"
+" same time, shortening the wait before printing starts. PCL/PostScript"
+" types are written straight out by Ghostscript and have no such stage."
+" Auto uses the number of physical cores (hyper-threading is not counted"
+" twice) and caps it by free RAM and /tmp headroom: 2 on a dual-core 128"
+" MB MT7621, 4 to 8 on quad/octa-core ARM or x86. Each page costs about 8"
+" MB at 600 dpi; when memory is tight or 1200 dpi is selected it drops to"
+" 1 (parallelism off)."
+msgstr ""
+"仅 xqx（主机型/GDI）机型有编码阶段可并行：PS/PDF 任务会把页面拆给多个 foo2xqx"
+" 进程同时编码，缩短开始打印前的等待。PCL/PostScript 机型由 Ghostscript"
+" 直接输出，没有这一级并行。自动模式按物理核心数（超线程不重复计）决定，再用可用内存与 /tmp 余量封顶：MT7621 这类双核 128MB"
+" 设备为 2，四核/八核 ARM 或 x86 会用到 4~8。每页占用约 8MB（600dpi），内存紧张或改用 1200dpi 时会自动降为"
+" 1（等同关闭并行）。"
+
+msgid "Not installed (optional)"
+msgstr "未安装（可选）"
+
+msgid "Operation failed"
+msgstr "操作失败"
+
+msgid "Out of paper"
+msgstr "缺纸"
+
+msgid ""
+"PCL5 (LaserJet III era) models cap at 300 dpi, so a higher value still"
+" renders at 300. PostScript is vector output and ignores this. The hl1250"
+" / hl1240 / legacy types ignore it as well: their grid is fixed by the"
+" model (a dot-matrix driver interleaves a fixed grid, and another value"
+" skews the page) -- see the effect line above for the grid actually used."
+msgstr ""
+"PCL5（LaserJet III 时代）机型上限是 300 dpi，选了更高也会自动按 300 dpi 渲染；PostScript"
+" 是矢量输出，分辨率对它不起作用。hl1250 / hl1240 / legacy"
+" 这三种类型忽略此项：它们的栅格由机型固定（针式按固定栅格交织，换数值会是歪页），实际用哪一格见上面“当前类型的效果”一行。"
+
+msgid "Paper jam"
+msgstr "卡纸"
+
+msgid "Paper size"
+msgstr "纸张尺寸"
+
+msgid "Parallel rendering processes"
+msgstr "并行渲染进程数"
+
+msgid "Parallel rendering: %s encoder processes (multi-core)"
+msgstr "并行渲染：%s 个编码进程（多核并行）"
+
+msgid "Parallel rendering: single process (parallelism off)"
+msgstr "并行渲染：单进程（未启用并行）"
+
+msgid ""
+"Please connect the printer via USB and turn it on, then wait for a"
+" status refresh."
+msgstr "请确认打印机已通过 USB 接入路由器并开机，等待状态刷新。"
+
+msgid "Please connect the printer via USB and wait for a status refresh."
+msgstr "请确认打印机已通过 USB 接入路由器，并等待状态刷新。"
+
+msgid "Port"
+msgstr "端口"
+
+msgid "Print service (port 9100)"
+msgstr "打印服务（9100 端口）"
+
+msgid "Printer Server Status"
+msgstr "Martis · 状态"
+
+msgid "Printer device node"
+msgstr "打印机设备节点"
+
+msgid "Printer not connected"
+msgstr "未连接打印机"
+
+msgid "Printer type"
+msgstr "打印机类型"
+
+msgid "Printer type (target language)"
+msgstr "打印机类型（目标语言）"
+
+msgid "Printing"
+msgstr "正在打印"
+
+msgid "Probing connected printers, please wait."
+msgstr "正在检测连接的打印机，请稍候…"
+
+msgid "Processing mode"
+msgstr "处理模式"
+
+msgid "Re-bind the USB printer interface after a scan"
+msgstr "扫描后自动恢复 USB 打印接口"
+
+msgid "Re-render documents with Ghostscript"
+msgstr "使用 Ghostscript 重渲染文档"
+
+msgid "Rendering resolution"
+msgstr "渲染分辨率"
+
+msgid "Reported languages"
+msgstr "自报语言"
+
+msgid "Resolution"
+msgstr "分辨率"
+
+msgid "Restart"
+msgstr "重启"
+
+msgid "Running"
+msgstr "运行中"
+
+msgid "SANE backends"
+msgstr "SANE 后端"
+
+msgid ""
+"SANE/eSCL scanning resets the USB device and detaches the printer"
+" driver, which leaves printing dead until the cable is re-plugged."
+" Keeping this on re-binds usblp automatically, so scanning does not break"
+" printing."
+msgstr ""
+"SANE/eSCL 扫描会重置 USB 设备并摘掉打印机驱动，导致打印在重新插拔前一直失效。保持开启可自动重新绑定"
+" usblp（打印不受扫描影响）。"
+
+msgid "SCX-4x21S series - SCX-4321 / 4321NS / 4521 / 4521HS / 4521F"
+msgstr "SCX-4x21S 系列 —— SCX-4321 / 4321NS / 4521 / 4521HS / 4521F"
+
+msgid "SNMP host for chip-equipped printers"
+msgstr "带计数芯片打印机的 SNMP 主机"
+
+msgid "SPL driver unavailable: %s"
+msgstr "SPL 驱动不可用：%s"
+
+msgid "SPL model (Samsung mono laser only)"
+msgstr "SPL 机型（三星单色激光专用）"
+
+msgid "Scan finished: %s x %s at %s dpi, %s KB"
+msgstr "扫描完成：%s x %s @ %s dpi，%s KB"
+
+msgid "Scanning"
+msgstr "正在扫描"
+
+msgid "Scanning..."
+msgstr "正在扫描…"
+
+msgid "Scanning is disabled: neither the scan helper (printscan) nor a SANE backend is installed."
+msgstr "扫描不可用：扫描工具（printscan）与 SANE 后端都未安装。"
+
+msgid "Scanning is disabled: no SANE backend is installed."
+msgstr "扫描不可用：未安装任何 SANE 后端。"
+
+msgid "Scanning is disabled: the scan helper (printscan) is not installed."
+msgstr "扫描不可用：扫描工具（printscan）未安装。"
+
+msgid ""
+"Scanning is optional; printing does not depend on it. Install what is"
+" missing with opkg, then reload this page."
+msgstr "扫描是可选功能，打印不依赖它。缺哪个就用 opkg 装哪个，然后刷新本页。"
+
+msgid "Select printer"
+msgstr "选择打印机"
+
+msgid "Service not enabled: %s"
+msgstr "服务未启用：%s"
+
+msgid "Service not running: %s"
+msgstr "服务未运行：%s"
+
+msgid "Service status and control"
+msgstr "服务状态与控制"
+
+msgid "Services"
+msgstr "服务"
+
+msgid "Settings"
+msgstr "设置"
+
+msgid ""
+"Share a legacy USB printer for mobile printing (AirPrint / Mopria) and"
+" scanning (eSCL / AirScan), and display consumable levels."
+msgstr ""
+"把一台老式 USB 打印机共享给手机与电脑打印（AirPrint / Mopria）和扫描（eSCL / AirScan），并显示耗材余量。"
+
+msgid "Shown in the client's model / type field."
+msgstr "客户端“型号/类型”一栏显示的内容。"
+
+msgid "Software status"
+msgstr "软件工作状态"
+
+msgid "SpliX encoder rastertoqpdl is missing"
+msgstr "缺少 SpliX 编码器 rastertoqpdl"
+
+msgid "Standard - PCL5: LaserJet III era models (300 dpi ceiling)"
+msgstr "标准 · PCL5 —— LaserJet III 时代机型（上限 300 dpi）"
+
+msgid "Standard - PCL5c colour: Color LaserJet 5 and similar"
+msgstr "标准 · PCL5c 彩色 —— Color LaserJet 5 等"
+
+msgid ""
+"Standard - PCL5e: LaserJet 4 and later (modern models marked PCL5"
+" usually work too)"
+msgstr "标准 · PCL5e —— LaserJet 4 及以后（标 PCL5 的现代机型一般也能用）"
+
+msgid "Standard - PCL6 / PCL XL colour"
+msgstr "标准 · PCL6 / PCL XL 彩色"
+
+msgid "Standard - PCL6 / PCL XL: LaserJet 4000 and later, P4515x, ..."
+msgstr "标准 · PCL6 / PCL XL —— LaserJet 4000 以后、P4515x 等"
+
+msgid "Standard - PostScript: models that speak PS only"
+msgstr "标准 · PostScript —— 只有 PS 的机型"
+
+msgid "Start"
+msgstr "启动"
+
+msgid "Start scan"
+msgstr "开始扫描"
+
+msgid "Starting the scan..."
+msgstr "正在启动扫描…"
+
+msgid "Status"
+msgstr "状态"
+
+msgid "Status file"
+msgstr "状态文件"
+
+msgid ""
+"Status has not been refreshed in time; the print status service may have"
+" stopped"
+msgstr "状态更新超时，打印状态服务可能已停止"
+
+msgid "Status unavailable"
+msgstr "状态获取失败"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Stopped"
+msgstr "已停止"
+
+msgid "Test scan"
+msgstr "测试扫描"
+
+msgid "Test scan (LuCI)"
+msgstr "测试扫描（LuCI）"
+
+msgid ""
+"The legacy type relies on Ghostscript's built-in drivers to emit"
+" dot-matrix / legacy inkjet command streams. Once printserver-gs is"
+" installed this page turns into a device drop-down; until then legacy"
+" does not appear under 'Printer type', and a box already saved as legacy"
+" shows here what is missing."
+msgstr ""
+"legacy 类型靠 Ghostscript 自带的驱动输出针式打印机 / 老式喷墨机的指令流。装好 printserver-gs"
+" 后本页会变成设备下拉框；在此之前 legacy 不会出现在“打印机类型”里，已保存成 legacy 的机器也能在这里看到缺的是什么。"
+
+msgid "The command failed (exit code %s)"
+msgstr "命令执行失败（退出码 %s）"
+
+msgid ""
+"The printer reports support for %s, so the type above should be %s, but"
+" it is %s. If pages come out blank or garbled, change the type on the"
+" settings page and restart the service."
+msgstr "打印机自报支持 %s，按上面的规则应选 %s，而当前是 %s。若现在打出来是空白页或乱码，请到设置页改类型后重启服务。"
+
+msgid "The scan failed"
+msgstr "扫描失败"
+
+msgid ""
+"The scan helper (printscan) and a SANE backend are not installed on this"
+" device, so these defaults have no effect yet. Scanning is optional;"
+" printing does not depend on it."
+msgstr "本机未安装扫描工具（printscan）与 SANE 后端，下面的默认值暂时不起作用。扫描是可选功能，打印不依赖它。"
+
+msgid "The scan helper printscan is not installed (opkg install printscan)"
+msgstr "扫描工具 printscan 未安装（opkg install printscan）"
+
+msgid "The scan helper is installed but no SANE backend is; install the backend that matches your scanner (for an HP LaserJet M1005 that is sane-backend-hpljm1005)"
+msgstr "扫描工具已安装，但没有任何 SANE 后端；请安装与你的扫描仪匹配的后端（HP LaserJet M1005 对应 sane-backend-hpljm1005）。"
+
+msgid ""
+"The spl type needs printserver-spl for its encoder, bitmap bridge and"
+" model descriptions. Once that package is installed this page turns into"
+" a model drop-down; until then spl does not appear under 'Printer type',"
+" and a box already saved as spl shows here what is missing."
+msgstr ""
+"spl 类型需要 printserver-spl 提供编码器、位图转换桥与机型描述文件。装好该包后本页会变成机型下拉框；在此之前 spl"
+" 不会出现在“打印机类型”里，已保存成 spl 的机器也能在这里看到缺的是什么。"
+
+msgid ""
+"The status file is missing or cannot be parsed (the print status service"
+" may not be running)"
+msgstr "状态文件不存在或无法解析（打印状态服务可能未运行）"
+
+msgid ""
+"These are the details phones and computers show in the print dialog."
+" Changes take effect immediately after saving (the status daemon is"
+" restarted so the announcement is refreshed)."
+msgstr "这里配置的是手机与电脑在打印对话框里看到的信息，保存后立即生效（会重启打印状态服务以重新广播）。"
+
+msgid "This Ghostscript build has no usable dot-matrix / legacy driver"
+msgstr "本机 Ghostscript 没有可用的针式/老式打印机驱动"
+
+msgid "This Ghostscript build was compiled without the %s driver"
+msgstr "本机 Ghostscript 未编译 %s 驱动"
+
+msgid ""
+"This printer does not support consumable level query (no consumable"
+" counting chip)"
+msgstr "本打印机不支持耗材余量查询（无机型计数芯片）"
+
+msgid ""
+"This printer reports CAPT (Canon host-based laser, e.g."
+" LBP2900/LBP3000/LBP6000/LBP6018). CAPT has to read status and buffer"
+" replies back from the printer while a job is running, but this firmware"
+" uses a write-only pipe (gs -> encoder -> /dev/usb/lp0) with no return"
+" channel, so the protocol is not supported here and no printer type will"
+" put ink on paper. See the Canon-CAPT support assessment."
+msgstr ""
+"这台打印机自报 CAPT（Canon LBP2900/LBP3000/LBP6000/LBP6018 等主机型激光）。CAPT"
+" 在打印过程中要向打印机读取状态与缓冲区回包，本固件走的是只写管道（gs → 编码器 →"
+" /dev/usb/lp0），没有这条回读通道，本固件不支持该协议，换用任何类型都不会出纸。详见《Canon-CAPT-支持评估》。"
+
+msgid ""
+"This selects the language the printer itself understands;"
+" PDF/PostScript/images sent by clients are converted into it before being"
+" sent on. The 'host-based' entries are printers that carry no page"
+" language at all and must be rasterised and encoded on the host (the"
+" foo2zjs family); the 'standard' entries are languages Ghostscript writes"
+" directly. A wrong choice prints blank or garbled pages -- check the"
+" 'language / PDL' line in the printer manual, or use auto and let the"
+" printer answer for itself. Restart the print service after saving."
+msgstr ""
+"这里选的是打印机自己能解析的语言，客户端发来的"
+" PDF/PostScript/图片会被转换成它再送给打印机。“主机型”那些项对应打印机完全不带页面语言、必须由主机栅格化再编码的机型（foo2zjs"
+" 家族），“标准”那些项由 Ghostscript 直接输出该语言。选错会打出空白页或乱码 —— 查打印机手册的“语言 / PDL”一栏，或直接用"
+" auto 让打印机自己报。改完保存后需重启打印服务才生效。"
+
+msgid "UUID"
+msgstr "UUID"
+
+msgid "Unknown model"
+msgstr "未知型号"
+
+msgid "Unknown service or action"
+msgstr "未知的服务或操作"
+
+msgid "Unknown type: %s"
+msgstr "未知类型：%s"
+
+msgid "What the printer reports"
+msgstr "打印机自报信息"
+
+msgid ""
+"Written to both the IPP printer-name and the mDNS (Bonjour) service"
+" name, e.g. 'Office printer, second floor'. Keep it under 40 characters."
+msgstr ""
+"会同时写入 IPP 的 printer-name 与 mDNS（Bonjour）服务名，例如填“二楼办公室打印机”。建议不超过 40 个字符。"
+
+msgid "auto (one per physical core, capped by free memory)"
+msgstr "自动（每个物理核心一个，按可用内存限制）"
+
+msgid ""
+"auto - a type is chosen at start-up from what the printer reports"
+" (resolved to %s this time)"
+msgstr "auto — 启动时按打印机自报的语言自动选一种（本次已解析为 %s）"
+
+msgid "auto - decide from the printer model (recommended)"
+msgstr "自动（按打印机型号判断，推荐）"
+
+msgid "auto - decide per job (recommended)"
+msgstr "auto — 自动识别（推荐）"
+
+msgid "auto - detect from what the printer reports (use this when unsure)"
+msgstr "auto — 自动识别（按打印机自报的语言选，不确定就用这个）"
+
+msgid "cannot be determined"
+msgstr "无法判断"
+
+msgid "colour"
+msgstr "彩色"
+
+msgid "forced per model"
+msgstr "按机型固定"
+
+msgid "grayscale"
+msgstr "灰度"
+
+msgid "gs -sDEVICE=cljet5pr, UEL prefix added"
+msgstr "gs -sDEVICE=cljet5pr，自动补 UEL 前导"
+
+msgid "gs -sDEVICE=hl1240, fixed 600x600"
+msgstr "gs -sDEVICE=hl1240，固定 600×600"
+
+msgid "gs -sDEVICE=hl1250, fixed 1200x600"
+msgstr "gs -sDEVICE=hl1250，固定 1200×600"
+
+msgid "gs -sDEVICE=ljet3, UEL prefix added"
+msgstr "gs -sDEVICE=ljet3，自动补 UEL 前导"
+
+msgid "gs -sDEVICE=ljet4, UEL prefix added"
+msgstr "gs -sDEVICE=ljet4，自动补 UEL 前导"
+
+msgid "gs -sDEVICE=ps2write; PS sent by clients is passed through unchanged"
+msgstr "gs -sDEVICE=ps2write；客户端发来的 PS 原样直通"
+
+msgid "gs -sDEVICE=pxlcolor (gs adds UEL itself, none appended)"
+msgstr "gs -sDEVICE=pxlcolor（gs 自带 UEL，不再补）"
+
+msgid "gs -sDEVICE=pxlmono (gs adds UEL itself, none appended)"
+msgstr "gs -sDEVICE=pxlmono（gs 自带 UEL，不再补）"
+
+msgid "gs 1-bit bitmap -> foo2xqx"
+msgstr "gs 出 1 位位图 → foo2xqx"
+
+msgid "gs CMYK bitmap -> foo2hp"
+msgstr "gs 出 CMYK 位图 → foo2hp"
+
+msgid "gs CMYK bitmap -> foo2lava -z0"
+msgstr "gs 出 CMYK 位图 → foo2lava -z0"
+
+msgid "gs CMYK bitmap -> foo2lava -z1"
+msgstr "gs 出 CMYK 位图 → foo2lava -z1"
+
+msgid "gs CMYK bitmap -> foo2lava -z2"
+msgstr "gs 出 CMYK 位图 → foo2lava -z2"
+
+msgid "gs CMYK bitmap -> foo2oak -z0"
+msgstr "gs 出 CMYK 位图 → foo2oak -z0"
+
+msgid "gs CMYK bitmap -> foo2qpdl -z0"
+msgstr "gs 出 CMYK 位图 → foo2qpdl -z0"
+
+msgid "gs CMYK bitmap -> foo2qpdl -z1"
+msgstr "gs 出 CMYK 位图 → foo2qpdl -z1"
+
+msgid "gs CMYK bitmap -> foo2qpdl -z2"
+msgstr "gs 出 CMYK 位图 → foo2qpdl -z2"
+
+msgid "gs CMYK bitmap -> foo2qpdl -z3"
+msgstr "gs 出 CMYK 位图 → foo2qpdl -z3"
+
+msgid "gs CMYK bitmap -> foo2slx"
+msgstr "gs 出 CMYK 位图 → foo2slx"
+
+msgid "gs CMYK bitmap -> foo2zjs -z3"
+msgstr "gs 出 CMYK 位图 → foo2zjs -z3"
+
+msgid "gs bitmap -> foo2hbpl2"
+msgstr "gs 出位图 → foo2hbpl2"
+
+msgid "gs bitmap -> foo2hiperc"
+msgstr "gs 出位图 → foo2hiperc"
+
+msgid "gs bitmap -> foo2oak -z1"
+msgstr "gs 出位图 → foo2oak -z1"
+
+msgid "gs bitmap -> foo2zjs -z0"
+msgstr "gs 出位图 → foo2zjs -z0"
+
+msgid "gs bitmap -> foo2zjs -z1"
+msgstr "gs 出位图 → foo2zjs -z1"
+
+msgid "gs bitmap -> foo2zjs -z2"
+msgstr "gs 出位图 → foo2zjs -z2"
+
+msgid "gs bitmap -> pbm2raster -> rastertoqpdl (SpliX)"
+msgstr "gs 出位图 → pbm2raster → rastertoqpdl（SpliX）"
+
+msgid "gs bitmap -> rastertobrlaser (PJL + PCL 1030)"
+msgstr "gs 出位图 → rastertobrlaser（PJL + PCL 1030）"
+
+msgid "gs built-in drivers emit the printer command stream"
+msgstr "gs 内置驱动直接输出打印机自己的指令流"
+
+msgid "monochrome"
+msgstr "单色"
+
+msgid "no - monochrome printer"
+msgstr "否 — 单色打印机"
+
+msgid "parallel encoding disabled"
+msgstr "不启用并行编码"
+
+msgid "parallel encoding enabled"
+msgstr "支持并行编码"
+
+msgid "per model"
+msgstr "看机型"
+
+msgid "per model (currently rendering %s)"
+msgstr "看机型（当前按%s渲染）"
+
+msgid "per model (decided from what the printer reports)"
+msgstr "看机型（由打印机自报信息决定）"
+
+msgid "printserver-gs is not installed"
+msgstr "未安装 printserver-gs"
+
+msgid "printserver-spl is not installed"
+msgstr "未安装 printserver-spl"
+
+msgid "raw - pass the data through unchanged"
+msgstr "raw — 数据原样直通"
+
+msgid "resolution"
+msgstr "分辨率"
+
+msgid "suggested type"
+msgstr "建议类型"
+
+msgid "unknown"
+msgstr "未知"
+
+msgid "yes - colour printer"
+msgstr "是 — 彩色打印机"
+
+msgid ""
+"| but the driver is missing: %s -- install %s, or pin the type to a"
+" standard language such as PCL/PS"
+msgstr "｜但驱动缺失：%s，请安装 %s，或把类型固定为 PCL/PS 这类标准语言"
+
+msgid "| unavailable: %s -- install %s"
+msgstr "｜不可用：%s，请安装 %s"

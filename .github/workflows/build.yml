@@ -1,0 +1,137 @@
+name: Build OpenWrt packages
+
+# ---------------------------------------------------------------------------
+# Triggers
+# ---------------------------------------------------------------------------
+on:
+  push:
+    branches: [main, master]
+    paths-ignore: ['**.md', '**.txt']
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:        # manual run from the Actions tab
+  release:
+    types: [published]      # publish all built packages to the GitHub release
+
+# ---------------------------------------------------------------------------
+# What we build
+# ---------------------------------------------------------------------------
+# This repository IS an OpenWrt feed. Each top-level directory
+# (martis-print, airsane, luci-app-martis-print, ...) is an OpenWrt package;
+# building the feed produces, per architecture:
+#   - martis-print                  (本体 / status + consumables daemon)
+#   - printserver-gs                 (vendored Ghostscript renderer)
+#   - printserver-foo2 / -spl / -brlaser
+#                                    (optional host-based encoders)
+#   - airsane                        (eSCL / AirScan scan server, used by NAPS2)
+#   - sane-backend-hpljm1005         (M1005 scan backend; HPLIP's own plugin is
+#                                     x86/ARM only, so MIPS targets need this)
+#   - printscan                      (one-shot scan → BMP, LuCI "test scan")
+#   - luci-app-martis-print         (LuCI UI)
+#   - luci-i18n-martis-print-zh_Hans
+#                                    (auto-generated from po/zh_Hans/martis-print.po;
+#                                     luasrc/ is English-only, Chinese lives in po/)
+#
+# NOTE: the driver packages deliberately keep the "printserver-" prefix. They
+# wrap specific upstream projects (Ghostscript, foo2zjs, SpliX, brlaser) and
+# renaming them would break every existing opkg database for no user benefit.
+#
+# Packaging format: 24.10+ SDKs emit .apk, 23.05 SDKs emit .ipk. Both are
+# collected below, so the matrix covers a mix of releases.
+#
+# NOTE on targets: if a target has been dropped in a given OpenWrt release
+# (e.g. some PowerPC boards), switch that row to `snapshots` or an earlier
+# release. The ARCH value is `<sdk-arch>-<release>` and maps to the official
+# `openwrt/sdk` container tag.
+# ---------------------------------------------------------------------------
+jobs:
+  build:
+    name: ${{ matrix.arch }} / ${{ matrix.release }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # x86-64
+          - { arch: x86_64,         release: 24.10.1 }   # apk
+          - { arch: x86_64,         release: 23.05.5 }   # ipk
+          # ARMv8 (aarch64)
+          - { arch: aarch64_generic, release: 24.10.1 }
+          # ARMv7
+          - { arch: arm_cortex-a9,   release: 24.10.1 }
+          # MIPS little-endian
+          - { arch: mipsel_24kc,     release: 24.10.1 }
+          # PowerPC P1010 (mpc85xx / p1010)
+          - { arch: powerpc_8548,    release: 24.10.1 }
+          # PowerPC APM82181 (apm821xx)
+          - { arch: powerpc_464fp,   release: 24.10.1 }
+          # (uncomment for always-available targets)
+          # - { arch: x86_64,         release: snapshots }
+
+    steps:
+      - name: Checkout feed
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Fails on a Chinese string hard-coded in luasrc/ (it would be untranslatable
+      # and would leak into every other language) or on a msgid missing from po/.
+      - name: Check i18n (English source, Chinese only in po/)
+        run: sh scripts/check-i18n.sh
+
+      - name: Build packages with OpenWrt SDK
+        uses: openwrt/gh-action-sdk@main
+        env:
+          ARCH: ${{ matrix.arch }}-${{ matrix.release }}
+          INDEX: 1
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.arch }}-${{ matrix.release }}
+          path: bin/packages/${{ matrix.arch }}
+          if-no-files-found: warn
+
+  release:
+    name: Publish to release
+    needs: build
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout feed
+        uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      # ---------------------------------------------------------------------
+      # GPL / AGPL compliance: a binary release without the corresponding
+      # source is not redistributable. Never delete this step.
+      #   - the source tarball carries our feed plus the exact upstream
+      #     tarballs (Ghostscript, AirSane) pinned by PKG_HASH
+      #   - SHA256SUMS lets a recipient verify what they got
+      #   - SOURCE-OFFER.txt is the written offer required by GPL-2.0 §3
+      # ---------------------------------------------------------------------
+      - name: Check licence declarations
+        run: sh scripts/check-license.sh
+
+      - name: Build source tarball
+        run: sh scripts/mksource-release.sh "${GITHUB_REF_NAME#v}" source-dist
+
+      - name: Checksums of binary packages
+        run: |
+          cd artifacts
+          find . -name '*.ipk' -o -name '*.apk' | sort | xargs -r sha256sum > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Upload packages to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/**/*.{ipk,apk}
+            artifacts/SHA256SUMS
+            source-dist/*.tar.gz
+            source-dist/*.sha256

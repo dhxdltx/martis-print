@@ -1,0 +1,259 @@
+#!/bin/sh /etc/rc.common
+#
+# procd init script for the martis-print status daemon.
+#
+START=90
+STOP=10
+USE_PROCD=1
+
+NAME=martis-print
+PROG=/usr/bin/martis-print
+STATUS_FILE=/var/run/martis-print/status.json
+AVAHI_SVC=/etc/avahi/services/martis-print-ipp.service
+
+# Stable per-device UUID (RFC 4122 style) derived from the LAN MAC, so that
+# iOS/macOS keep the same "printer" entry across reboots and re-flashes.
+derive_uuid() {
+	local ifc mac
+	for ifc in br-lan eth0 eth1 eth2; do
+		if [ -r "/sys/class/net/$ifc/address" ]; then
+			mac=$(cat "/sys/class/net/$ifc/address")
+			break
+		fi
+	done
+	[ -n "$mac" ] || return 0
+	echo "$mac" | md5sum | cut -c1-32 | \
+		sed 's/\(........\)\(....\)\(....\)\(....\)\(............\)/\1-\2-\3-\4-\5/'
+}
+
+# avahi watches /etc/avahi/services with inotify, so writing the file is
+# enough to (de)register the _ipp._tcp record — avahi-daemon need not be
+# restarted (restarting it would also drop the eSCL scanner record).
+#
+# The name/model/location are user supplied and end up inside XML and inside
+# DNS-SD TXT records, so escape the XML metacharacters (a bare "&" would make
+# the whole service file invalid and silently unregister the printer).
+xml_escape() {
+	printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' \
+	                        -e 's/>/\&gt;/g' -e "s/'/\&apos;/g" \
+	                        -e 's/"/\&quot;/g'
+}
+
+write_avahi_service() {
+	local port="$1" name="$2" model="$3" uuid="$4" loc="$5"
+	local urftxt="$7"
+
+	if [ "$port" = "0" ]; then
+		rm -f "$AVAHI_SVC"
+		return 0
+	fi
+
+	name=$(xml_escape "$name")
+	model=$(xml_escape "$model")
+	loc=$(xml_escape "$loc")
+
+	# Build in RAM first and only copy to flash when the content actually
+	# changed: this file is identical on every boot otherwise, and every
+	# needless write costs flash wear on a small overlay.
+	local tmp="/tmp/martis-print-ipp.service.$$"
+	cat > "$tmp" <<EOF
+<?xml version="1.0" standalone='no'?><!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<service-group>
+  <name replace-wildcards="yes">$name on %h</name>
+  <service>
+    <type>_ipp._tcp</type>
+    <subtype>_universal._sub._ipp._tcp</subtype>
+    <port>$port</port>
+    <txt-record>txtvers=1</txt-record>
+    <txt-record>qtotal=1</txt-record>
+    <txt-record>rp=ipp/print</txt-record>
+    <txt-record>ty=$model</txt-record>
+    <txt-record>product=($model)</txt-record>
+    <txt-record>note=$loc</txt-record>
+    <txt-record>adminurl=http://%h/</txt-record>
+    <txt-record>pdl=$6</txt-record>
+    <txt-record>usb_MFG=Hewlett-Packard</txt-record>
+    <txt-record>usb_MDL=$model</txt-record>
+    <txt-record>UUID=$uuid</txt-record>
+    <txt-record>TLS=</txt-record>
+    <txt-record>Color=F</txt-record>
+    <txt-record>Duplex=F</txt-record>
+    <txt-record>Scan=F</txt-record>
+    <txt-record>Fax=F</txt-record>
+    <txt-record>kind=document</txt-record>
+    <txt-record>PaperMax=isoA4</txt-record>
+    <txt-record>air=none</txt-record>
+$urftxt
+  </service>
+</service-group>
+EOF
+	if cmp -s "$tmp" "$AVAHI_SVC"; then
+		rm -f "$tmp"
+		return 0
+	fi
+	mkdir -p /etc/avahi/services
+	cp "$tmp" "$AVAHI_SVC"
+	rm -f "$tmp"
+}
+
+start_service() {
+	config_load martis-print
+
+	# Default is 1: a config whose `main` section lacks the `enabled` option
+	# (older default config preserved as a conffile across upgrades, or a
+	# section rewritten by a UI save) must NOT silently keep the daemon down.
+	# Only an explicit `option enabled '0'` disables the service.
+	config_get_bool enabled main enabled 1
+	[ "$enabled" = "1" ] || return 0
+
+	config_get status_file main status_file "$STATUS_FILE"
+	mkdir -p "$(dirname "$status_file")"
+
+	config_get snmp_host main snmp_host ""
+	local extra=""
+	[ -n "$snmp_host" ] && extra="-H $snmp_host"
+
+	# --- raw print service (9100) ---
+	# `port 0` (or enabled=0) leaves the listener off; the status daemon keeps
+	# running either way so the UI still reports the printer state. The default
+	# here is 1 so devices upgraded from a config that predates the `print`
+	# section get a working service instead of a silently closed port.
+	config_get_bool print_enabled print enabled 1
+	local port
+	config_get port print port 9100
+	[ "$print_enabled" = "1" ] || port=0
+
+	local device mode ptype pcolor res paper xenc gs workers splopt
+	local ldev ldevopt margin margopt
+	config_get device  print device     "/dev/usb/lp0"
+	config_get mode    print mode       "auto"
+	# Printer type - what the attached printer speaks. Two families:
+	#   host-based (no page language at all, rasterised on the host):
+	#     xqx zjs zjs-z1 zjs-z2 zjs-z3 hp qpdl slx lava hbpl2 hiperc
+	#     oak oak-z1 spl                          -> gs raster + foo2xxx/SpliX
+	#   standard languages (gs writes them itself):
+	#     pcl5 pcl5e pcl5c pcl6 pcl6c ps
+	# auto = read the IEEE 1284 device ID and pick one of the above.
+	config_get ptype   print type       "auto"
+	# Colour engine: auto | 1 | 0. Host-based printers switch gs to bitcmyk
+	# when this is on; auto follows the model reported by the printer.
+	config_get pcolor  print color      "auto"
+	config_get res     print resolution "600x600"
+	config_get paper   print paper      "A4"
+	# Optional encoder override (normally /usr/bin/<encoder> by type name).
+	config_get xenc    print encoder    ""
+	# SPL model description (PPD) for type spl. Empty = the package default,
+	# scx4521f.ppd, i.e. the SCX-4x21S series (4321/4521/4321NS/4521HS).
+	# The whole dialect lives in that file, so this is how a different
+	# Samsung model gets supported without touching any code.
+	config_get sppd    print spl_ppd    ""
+	config_get ldev    print legacy_dev "epson"
+	config_get gs      print gs         "/usr/bin/gs"
+	# 0 = auto (physical cores, capped by free RAM), 1 = serial pipeline.
+	config_get workers print workers    0
+	# Printable-area margin in millimetres, off EACH side of the sheet.
+	# A laser engine grips the sheet and pulls it past the transfer point,
+	# so the last few millimetres of every edge never get toner: a page
+	# fitted to the sheet edge (an A2 or a phone landscape page scaled onto
+	# A4) loses a strip on the trailing side. Rendering into the printable
+	# area instead keeps every glyph, at the cost of the page being that
+	# much smaller. "5" = 5 mm all round, "5,8" = 5 mm left/right + 8 mm
+	# top/bottom (the M1005 pulls the sheet down ~5 mm, so a larger top
+	# margin is sometimes wanted), 0 = use the whole sheet (pre-1.0.0
+	# behaviour: exact 1:1 for an A4 page on A4 paper).
+	config_get margin  print margin     "5"
+
+	# Ghostscript re-rendering switch. Default 1 (full pipeline). With 0 the
+	# daemon only passes bytes through, which is what a low-end box (small
+	# RAM / slow CPU) wants when the clients already send printer-native data.
+	config_get_bool render print render 1
+
+	# Rebind usblp after a scan took the printer interface away. Default 1:
+	# without it a single SANE/eSCL scan would silently kill printing.
+	config_get_bool usb_guard main usb_guard 1
+
+	# --- IPP / AirPrint service (631) ---
+	config_get_bool ipp_enabled ipp enabled 1
+	local ipp_port ipp_name ipp_model ipp_uuid ipp_loc
+	config_get ipp_port  ipp port     631
+	config_get ipp_name  ipp name     "Martis Print"
+	config_get ipp_model ipp model    "HP LaserJet M1005"
+	config_get ipp_uuid  ipp uuid     ""
+	config_get ipp_loc   ipp location "OpenWrt"
+	[ "$ipp_enabled" = "1" ] || ipp_port=0
+	[ -n "$ipp_uuid" ] || ipp_uuid=$(derive_uuid)
+
+	# TXT pdl= must match what the IPP endpoint really accepts.
+	local pdl="application/pdf,application/postscript,image/jpeg"
+
+	if [ "$render" != "1" ]; then
+		# No gs: only streams the printer already understands get through.
+		# With type=auto the concrete language is only known to the daemon
+		# (it parses the IEEE 1284 device ID), so advertise conservatively:
+		# octet-stream only. The IPP endpoint itself still accepts whatever
+		# the resolved type allows.
+		if [ "$ptype" = "ps" ]; then
+			pdl="application/postscript,application/octet-stream"
+		else
+			pdl="application/octet-stream"
+		fi
+	fi
+
+	# Host-based types have an encoder stage, which is all PWG Raster needs
+	# (the client already rasterised the page, so no gs is involved). The
+	# standard page languages have none and cannot use a bare bitmap.
+	# Colour-only engines (pdl_tab color == 1) need CMYK, which the raster
+	# path does not produce yet, so they must not be told a bitmap will do.
+	# Keep this list in step with pdl_tab in printjob.c.
+	local hostbased=1
+	case "$ptype" in
+		pcl5|pcl5e|pcl5c|pcl6|pcl6c|ps) hostbased=0 ;;
+		zjs-z3|hp|qpdl|qpdl-z1|qpdl-z2|qpdl-z3|slx|lava|lava-z1|lava-z2|oak)
+			hostbased=0 ;;
+	esac
+	# Apple Raster (image/urf) is decoded by the daemon too and needs no gs
+	# either, so it belongs exactly where PWG Raster does. Both are bitmaps
+	# the client already drew. Advertising only PWG would leave a Mac with
+	# PDF as its only option -- which a gs-less device cannot render.
+	local urftxt=""
+	if [ "$hostbased" = "1" ] && [ "$mode" != "raw" ]; then
+		pdl="$pdl,image/pwg-raster,image/urf"
+		urftxt="    <txt-record>URF=SRGB24,W8,CP1,RS300-600,V1.5</txt-record>"
+	fi
+
+	write_avahi_service "$ipp_port" "$ipp_name" "$ipp_model" "$ipp_uuid" "$ipp_loc" "$pdl" "$urftxt"
+
+	procd_open_instance martis-print
+	[ -n "$sppd" ] && splopt="-Y $sppd"
+	[ -n "$ldev" ] && ldevopt="-L $ldev"
+	[ -n "$margin" ] && margopt="-K $margin"
+	procd_set_param command "$PROG" -o "$status_file" $extra \
+		-p "$port" -D "$device" -m "$mode" -y "$ptype" -c "$pcolor" \
+		-R "$render" -r "$res" -P "$paper" \
+		-x "$xenc" -G "$gs" -B "$usb_guard" -T "$workers" $splopt $ldevopt \
+		$margopt \
+		-I "$ipp_port" -n "$ipp_name" -M "$ipp_model" -U "$ipp_uuid" -l "$ipp_loc"
+	procd_set_param respawn
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+stop_service() {
+	rm -f "$AVAHI_SVC"
+}
+
+# NOTE: airsaned (eSCL/AirScan) is a SEPARATE procd service. It must NOT be
+# started from inside this start_service — invoking another USE_PROCD script's
+# `start` from within a start_service aborts this instance's procd transaction
+# and kills the daemon. Enable/start airsaned independently
+# (`/etc/init.d/airsaned enable; /etc/init.d/airsaned start`) or via the LuCI
+# scan toggle. The `enable_scan` UCI option below only gates that UI control.
+
+service_triggers() {
+	procd_add_reload_trigger martis-print
+}
+
+reload_service() {
+	restart "$@"
+}

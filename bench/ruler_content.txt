@@ -1,0 +1,17 @@
+9 0 6 29 12 34 13 48 7 82 8 153 11 219 2 287 <</Type/ExtGState
+/SA false>>1036
+<</R9
+9 0 R>>
+<</R7
+7 0 R/R8
+8 0 R/R11
+11 0 R>>
+<</BaseFont/Helvetica-Bold/ToUnicode 14 0 R/Type/Font
+/Subtype/Type1>>
+<</BaseFont/Helvetica/ToUnicode 15 0 R/Type/Font
+/Subtype/Type1>>
+<</BaseFont/Times-Roman/ToUnicode 16 0 R/Type/Font
+/Subtype/Type1>>
+<</Producer(GPL Ghostscript 10.05.1)
+/CreationDate(D:20261106205658+08'00')
+/ModDate(D:20261106205658+08'00')>>

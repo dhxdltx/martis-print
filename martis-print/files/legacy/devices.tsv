@@ -1,0 +1,45 @@
+# Legacy devices: printers Ghostscript drives natively, i.e. it emits the
+# printer's own byte stream and there is no encoder stage.
+#
+# This file is data, not code. The daemon reads it to learn the device name
+# for print.type=legacy plus that device's raster grid; the LuCI page reads
+# the same file to build the dropdown. Editing a row here therefore changes
+# both the menu and the renderer at once, and no C change is needed to retune
+# a resolution.
+#
+# Columns, TAB separated:
+#   device   Ghostscript device name; must exist in gs-devices.txt
+#   x-dpi    horizontal raster grid, forced (NOT a ceiling)
+#   y-dpi    vertical raster grid, forced
+#   colour   1 = the engine prints colour (job is rendered as bitcmyk)
+#   label    one line shown in the dropdown, Chinese
+#
+# Why "forced": a dot-matrix driver emits a fixed interlace pattern, so
+# rasterising at another resolution yields skewed or half-height output, not
+# merely soft output. The grids below are the ones each driver documents or
+# defaults to; the HP/Canon/DeskJet rows also require x == y (those drivers
+# reject non-square resolutions with a rangecheck error).
+#
+# Devices deliberately NOT listed: eps9mid (240x144 is not one of the grids
+# 9-pin Epson engines accept -- kept in the gs build, not offered in the UI).
+#
+# device	x-dpi	y-dpi	colour	label
+epson	240	72	0	Epson 9/24 针点阵 · ESC/P 通用（LQ-300/630K、FX-80/1000 等）
+eps9high	240	216	0	Epson 9 针加密 · 三次交织，竖线更细但慢三倍
+ibmpro	240	72	0	IBM ProPrinter 9 针 · 老 IBM 与兼容机
+epsonc	360	360	1	Epson ESC/P 2 彩色点阵 · LQ-2550、Fujitsu 3400/2400/1200
+lq850	360	360	0	Epson LQ-850 · 也适用于 Canon BJ-300 的 LQ 仿真
+oki182	120	144	0	OKI MicroLine 182
+okiibm	240	144	0	OKI MicroLine · IBM 兼容模式
+hl7x0	300	300	0	Brother HL-720 / HL-730
+cdj550	300	300	1	HP DeskJet 550C / 560C / 660C（PCL3）
+cdj850	600	600	1	HP DeskJet 850C / 855C / 870C / 1100C
+cdj880	600	600	1	HP DeskJet 880C / 882C / 895C
+cdj1600	600	600	1	HP DeskJet 1600C / 1600CM
+chp2200	600	600	0	HP LaserJet 2200（PCL3 单色）
+bjc600	360	360	1	Canon BJC-600 / BJC-4xxx
+bjc800	720	720	1	Canon BJC-800
+st800	360	360	0	Epson Stylus 800
+stcolor	360	360	1	Epson Stylus Color
+photoex	720	720	1	Epson Stylus Photo / Photo EX / 700
+lxm3200	600	600	1	Lexmark 3200 / Z31 / Z12

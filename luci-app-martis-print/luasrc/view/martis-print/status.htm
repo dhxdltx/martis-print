@@ -1,0 +1,671 @@
+<%+header%>
+
+<!-- Base language is English; every user-visible string is wrapped in the
+     translation marker described in LuCI's template manual, and resolved by
+     po/<lang>/martis-print.po.  Keep this file ASCII-only:
+     scripts/check-i18n.sh enforces it.  JavaScript quoting rule: msgids are
+     embedded in single-quoted JS strings, so a translation must not contain an
+     apostrophe. -->
+
+<div class="cbi-section" data-page-node-id="TjhlXGQQQU46GlJVJmislT">
+	<h2 data-page-node-id="S8VZFL4kMZFAEdI9pzudzf"><%:Printer Server Status%></h2>
+
+	<div class="ps-row" data-page-node-id="prsel">
+		<label class="ps-label"><%:Select printer%>:</label>
+		<select id="ps-printer" class="ps-select" onchange="onSelect(this.value)"></select>
+	</div>
+
+	<div id="ps-device"></div>
+	<div id="ps-consumables"></div>
+</div>
+
+<div class="cbi-section" data-page-node-id="scansec">
+	<h2><%:Test scan%></h2>
+	<div id="ps-scan"></div>
+</div>
+
+<div class="cbi-section" data-page-node-id="swsec">
+	<h2><%:Software status%></h2>
+	<div id="ps-software"></div>
+</div>
+
+<style type="text/css">
+.ps-row{display:flex;align-items:center;gap:10px;margin:8px 0;flex-wrap:wrap}
+.ps-label{font-size:13px;color:var(--text-2,#333);min-width:84px}
+.ps-select{font-size:13px;padding:4px 6px;min-width:260px}
+.ps-card{border:1px solid var(--line,#d0d0d0);border-radius:8px;padding:12px 14px;margin:10px 0;max-width:640px}
+.ps-dev{display:flex;align-items:center;gap:12px;margin:8px 0;flex-wrap:wrap}
+.ps-dev-name{font-size:14px;color:var(--text,#222)}
+.ps-badge{display:inline-block;padding:3px 10px;border-radius:12px;font-size:12px;color:#fff;font-weight:600}
+.ps-badge-idle{background:#2e8b57}
+.ps-badge-busy{background:#2b7de9}
+.ps-badge-warn{background:#d98a00}
+.ps-badge-err{background:#c0392b}
+.ps-badge-off{background:#7f8c8d}
+.ps-row2{display:flex;align-items:center;gap:8px;margin:7px 0;flex-wrap:wrap}
+.ps-name{width:84px;font-size:13px;color:var(--text-2,#333)}
+.ps-bar{flex:1;height:14px;background:var(--s3,#eaeaea);border-radius:7px;overflow:hidden;max-width:360px;min-width:80px}
+.ps-fill{height:100%}
+.ps-toner{background:var(--text-2,#444)}
+.ps-ink{background:#2b7de9}
+.ps-other{background:#999}
+.ps-pct{width:48px;text-align:right;font-size:13px;color:var(--text,#333)}
+.ps-warn{color:var(--warn-text,#a3521f);padding:8px 0;font-size:13px}
+.ps-meta{color:var(--text-2,#666);font-size:12px;margin:4px 0}
+.ps-sub{font-size:13px;color:var(--text,#333);font-weight:600;margin:12px 0 4px}
+.ps-list{list-style:none;padding:0;margin:6px 0;max-width:640px}
+.ps-list li{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line,#eee);font-size:13px}
+.ps-dot{width:10px;height:10px;border-radius:50%;flex:none}
+.ps-dot-ok{background:#2e8b57}
+.ps-dot-bad{background:#c0392b}
+.ps-dot-warn{background:#d98a00}
+.ps-dot-off{background:#c4c4c4}
+.ps-line-item{flex:1}
+.ps-btn{font-size:12px;padding:3px 10px;border:1px solid var(--line-2,#bbb);border-radius:5px;background:var(--s2,#f7f7f7);color:var(--text,#222);cursor:pointer;margin-left:6px}
+.ps-btn:hover{background:var(--s3,#eee)}
+.ps-issues{margin:8px 0;padding:8px 10px;border-radius:6px;background:var(--err-soft,#fdecea);color:var(--err-text,#a93226);font-size:13px}
+.ps-issues.ok{background:var(--ok-soft,#eafaf1);color:var(--ok-text,#1e8449)}
+.ps-empty{color:var(--text-2,#666);font-size:13px;padding:8px 0}
+.ps-note{color:var(--text-2,#666);font-size:13px;line-height:1.7;padding:4px 0}
+/* Test scan row: keep each label glued to its control.  The theme gives
+ * .vt-main select width:100%;max-width:360px, so a bare label+select pair in a
+ * wrapping flex row lets the select eat the line and pushes the next label to
+ * the end of the previous line -- the label then floats away from its own
+ * control.  Grouping them in .ps-field (flex:0 0 auto) plus an explicit small
+ * width makes the row break between groups instead of inside one. */
+.ps-scan-row{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;margin:10px 0}
+.ps-field{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto}
+.ps-flabel{font-size:13px;color:var(--text-2,#333);white-space:nowrap}
+.ps-scan-row select{font-size:13px;padding:3px 6px;width:auto;min-width:104px;max-width:190px;flex:0 0 auto}
+.ps-actions{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto}
+.ps-actions .ps-btn{margin-left:0}
+.ps-preview{margin-top:10px}
+.ps-preview img{max-width:100%;border:1px solid var(--line,#ccc);border-radius:4px;background:#fff}
+.ps-ok{color:var(--ok-text,#1e8449);font-size:13px}
+.ps-bad{color:var(--err-text,#a93226);font-size:13px}
+.ps-busy{color:var(--info-text,#2b7de9);font-size:13px}
+</style>
+
+<script type="text/javascript">
+var selectedId = null;
+
+function esc(s){
+	return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){
+		return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];
+	});
+}
+/* Fill %s placeholders in an already translated sentence, so the translator
+ * gets a whole sentence instead of a pile of fragments that cannot be
+ * reordered in other languages. */
+function tf(s){
+	var args = arguments, i = 1;
+	return String(s).replace(/%s/g, function(){
+		return (i < args.length) ? String(args[i++]) : '';
+	});
+}
+
+/* Per-printer device working status (only meaningful when a printer is connected). */
+var STATUS_LABEL = {
+	idle:'<%:Idle%>', printing:'<%:Printing%>', scanning:'<%:Scanning%>',
+	jam:'<%:Paper jam%>', out_of_paper:'<%:Out of paper%>', low_toner:'<%:Low toner%>',
+	disconnected:'<%:Device disconnected%>', offline:'<%:Offline%>',
+	error:'<%:Device error%>'
+};
+var STATUS_CLASS = {
+	idle:'ps-badge-idle', printing:'ps-badge-busy', scanning:'ps-badge-busy',
+	jam:'ps-badge-err', out_of_paper:'ps-badge-err', low_toner:'ps-badge-warn',
+	disconnected:'ps-badge-off', offline:'ps-badge-off', error:'ps-badge-err'
+};
+
+/* System-level printer connection state (emitted by the daemon). */
+var SYS_LABEL = {
+	initializing:'<%:Initializing%>',
+	disconnected:'<%:Printer not connected%>',
+	detection_failed:'<%:Detection failed%>',
+	unavailable:'<%:Status unavailable%>'
+};
+var SYS_CLASS = {
+	initializing:'ps-badge-warn',
+	disconnected:'ps-badge-off',
+	detection_failed:'ps-badge-err',
+	unavailable:'ps-badge-err'
+};
+
+function statusLabel(s){ return STATUS_LABEL[s] || esc(s); }
+function statusClass(s){ return STATUS_CLASS[s] || 'ps-badge-off'; }
+
+/* Render a system-level banner (initializing / not connected / error). */
+function showSystemBanner(cls, label, msg){
+	var c = SYS_CLASS[cls] || 'ps-badge-off';
+	var html = '<div class="ps-card">'
+		+ '<div class="ps-dev"><span class="ps-badge ' + c + '">' + esc(label) + '</span></div>'
+		+ '<div class="ps-empty">' + esc(msg) + '</div></div>';
+	document.getElementById('ps-device').innerHTML = html;
+	document.getElementById('ps-consumables').innerHTML = '';
+}
+
+/* Hide the printer selector and consumables when no printer is connected. */
+function clearPrinterUI(){
+	var sel = document.getElementById('ps-printer');
+	sel.innerHTML = '';
+	var o = document.createElement('option');
+	o.value = ''; o.text = '<%:(no printer)%>';
+	sel.appendChild(o);
+	sel.disabled = true;
+	document.getElementById('ps-consumables').innerHTML = '';
+}
+
+function renderDevice(printer, disconnected){
+	var html = '<div class="ps-card">';
+	if (disconnected || !printer) {
+		html += '<div class="ps-dev"><span class="ps-badge ps-badge-off">'
+		      + '<%:Device disconnected%>' + '</span>'
+		      + '<span class="ps-dev-name"><%:No printer detected%></span></div>';
+		html += '<div class="ps-empty"><%:Please connect the printer via USB and wait for a status refresh.%></div>';
+		html += '</div>';
+		document.getElementById('ps-device').innerHTML = html;
+		return;
+	}
+	html += '<div class="ps-dev">'
+	      + '<span class="ps-badge ' + statusClass(printer.device_status) + '">'
+	      + statusLabel(printer.device_status) + '</span>'
+	      + '<span class="ps-dev-name">' + esc(printer.model || '-')
+	      + ' (' + esc(printer.usb_id || '-') + ')</span></div>';
+	html += '<div class="ps-meta"><%:Backend%>: ' + esc(printer.backend || '-') + '</div>';
+	var dd = window._last || {};
+	var nm = (dd.ipp && dd.ipp.name) ? dd.ipp.name : '-';
+	html += '<div class="ps-meta"><%:Broadcast name%>: ' + esc(nm) + '</div>';
+	/* What the printer speaks decides the rendering target, so show it: when
+	 * a job prints blank/garbled pages this is the first thing to check. */
+	var PSTYPE = {
+		'xqx':    'HP XQX (foo2xqx)',
+		'zjs':    'ZjStream (foo2zjs -z0)',
+		'zjs-z1': 'ZjStream (foo2zjs -z1)',
+		'zjs-z2': 'ZjStream (foo2zjs -z2)',
+		'zjs-z3': 'ZjStream colour (foo2zjs -z3)',
+		'hp':     'HP ZjStream colour (foo2hp)',
+		'qpdl':    'Samsung QPDL (foo2qpdl -z0)',
+		'qpdl-z1': 'Samsung QPDL (foo2qpdl -z1)',
+		'qpdl-z2': 'Samsung QPDL (foo2qpdl -z2)',
+		'qpdl-z3': 'Samsung QPDL (foo2qpdl -z3)',
+		'slx':     'Lexmark SLX (foo2slx)',
+		'lava':    'LAVA (foo2lava -z0)',
+		'lava-z1': 'LAVA (foo2lava -z1)',
+		'lava-z2': 'LAVA (foo2lava -z2)',
+		'hbpl2':   'HBPL2 (foo2hbpl2)',
+		'hiperc':  'Hiperc (foo2hiperc)',
+		'oak':     'OAK (foo2oak -z0)',
+		'oak-z1':  'OAK (foo2oak -z1)',
+		'spl':     'Samsung SPL (SpliX rastertoqpdl)',
+		'brlaser': 'Brother HBP/GDI (brlaser rastertobrlaser)',
+		'hl1250':  'Brother HL-1250 series (gs hl1250)',
+		'hl1240':  'Brother HL-1240 series (gs hl1240)',
+		'legacy':  'Ghostscript native driver',
+		/* pcl5e is ljet4, which this table pins at 300 dpi on purpose --
+		 * it said 600 here for a while, which is only true of PCL XL. */
+		'pcl5':   'PCL5 (300 dpi)',
+		'pcl5e':  'PCL5e (300 dpi)',
+		'pcl5c':  'PCL5c colour',
+		'pcl6':   'PCL6 / PCL XL (mono)',
+		'pcl6c':  'PCL6 / PCL XL (colour)',
+		'ps':     'PostScript'
+	};
+	if (dd.printer_type) {
+		html += '<div class="ps-meta"><%:Printer type%>: '
+			+ esc(PSTYPE[dd.printer_type] || dd.printer_type)
+			+ (dd.printer_type_requested === 'auto' ? ' <%:(auto)%>' : '')
+			+ (dd.printer_color ? ' | <%:colour%>' : '')
+			+ (dd.gs_device ? ' | ' + esc(dd.gs_device) : '')
+			+ (dd.resolution ? ' | ' + esc(dd.resolution) : '') + '</div>';
+	}
+	/* What the printer claims about itself (IEEE 1284 device ID, CMD field).
+	 * Advisory only: it is the fastest way to tell "wrong type" apart from
+	 * "printer broken", because a mismatch here is a very likely cause of
+	 * blank or garbled pages. */
+	var pid = dd.printer_id;
+	if (pid && pid.available) {
+		html += '<div class="ps-meta"><%:Reported languages%>: '
+			+ esc(pid.commands || '<%:(not reported)%>')
+			+ (pid.suggested_type ? ' | <%:suggested type%> ' + esc(pid.suggested_type) : '')
+			+ '</div>';
+		if (pid.suggested_type && dd.printer_type
+		    && pid.suggested_type !== dd.printer_type) {
+			html += '<div class="ps-warn">'
+				+ tf('<%:The printer reports support for %s, so the type above should be %s, but it is %s. If pages come out blank or garbled, change the type on the settings page and restart the service.%>',
+					esc(pid.commands || ''), '<b>' + esc(pid.suggested_type) + '</b>',
+					'<b>' + esc(dd.printer_type) + '</b>')
+				+ '</div>';
+		}
+		/* A protocol we recognise but cannot drive. Saying "unsupported"
+		 * beats letting the user print and get blank paper: CAPT needs a
+		 * bidirectional USB channel, and no configuration on this page
+		 * will produce one. */
+		if (pid.unsupported === 'capt') {
+			html += '<div class="ps-warn">'
+				+ '<%:This printer reports CAPT (Canon host-based laser, e.g. LBP2900/LBP3000/LBP6000/LBP6018). CAPT has to read status and buffer replies back from the printer while a job is running, but this firmware uses a write-only pipe (gs -> encoder -> /dev/usb/lp0) with no return channel, so the protocol is not supported here and no printer type will put ink on paper. See the Canon-CAPT support assessment.%>'
+				+ '</div>';
+		}
+	}
+	html += '<div class="ps-meta">' + (dd.render === 0
+		? '<%:Ghostscript re-rendering: off (data passed through)%>'
+		: '<%:Ghostscript re-rendering: on%>') + '</div>';
+	/* Parallel preprocessing only exists for the XQX target: pages are
+	 * encoded on several cores while gs renders the next one. 1 means the
+	 * classic single-process pipeline was chosen (config 1, or the box
+	 * cannot afford more). */
+	if (dd.render !== 0 && dd.workers && dd.printer_type === 'xqx') {
+		html += '<div class="ps-meta">' + (dd.workers > 1
+			? tf('<%:Parallel rendering: %s encoder processes (multi-core)%>', dd.workers)
+			: '<%:Parallel rendering: single process (parallelism off)%>') + '</div>';
+	}
+	html += '</div>';
+	document.getElementById('ps-device').innerHTML = html;
+}
+
+function renderConsumables(printer){
+	var html = '<div class="ps-card">';
+	html += '<div class="ps-sub"><%:Consumables%></div>';
+	if (printer.consumables_supported && printer.slots && printer.slots.length) {
+		for (var i = 0; i < printer.slots.length; i++) {
+			var s = printer.slots[i];
+			var cls = (s.type == 2) ? 'ps-ink' : ((s.type == 1) ? 'ps-toner' : 'ps-other');
+			var lvl = Math.max(0, Math.min(100, s.level|0));
+			html += '<div class="ps-row2">'
+			      + '<span class="ps-name">' + esc(s.name || '') + '</span>'
+			      + '<span class="ps-bar"><span class="ps-fill ' + cls
+			      + '" style="width:' + lvl + '%"></span></span>'
+			      + '<span class="ps-pct">' + lvl + '%</span></div>';
+		}
+	} else {
+		html += '<div class="ps-warn"><%:This printer does not support consumable level query (no consumable counting chip)%></div>';
+	}
+	html += '</div>';
+	document.getElementById('ps-consumables').innerHTML = html;
+}
+
+/* luci.jsonc has no way to express "empty array": an empty Lua table is
+ * serialised as {} and arrives here as a plain object with no .length. Treat
+ * anything without a numeric length as an empty list, otherwise the checks
+ * below (issues.length === 0, services.length, ...) never match and the page
+ * renders empty boxes instead of the "nothing to report" text. */
+function asList(x){
+	return (x && typeof x.length === 'number') ? x : [];
+}
+
+function renderSoftware(sw){
+	if (!sw) return;
+	var html = '';
+
+	/* Dependency checks */
+	html += '<div class="ps-sub"><%:Dependency installation%></div>';
+	html += '<ul class="ps-list">';
+	var deps = asList(sw.deps);
+	for (var i = 0; i < deps.length; i++) {
+		var d = deps[i];
+		var dot = d.ok ? 'ps-dot-ok' : 'ps-dot-bad';
+		var txt = d.ok ? '<%:Installed%>' : '<%:Missing%>';
+		html += '<li><span class="ps-dot ' + dot + '"></span>'
+		      + '<span class="ps-line-item">' + esc(d.label) + ' <span class="ps-meta">('
+		      + esc(d.pkg) + ')</span></span>'
+		      + '<span>' + txt + '</span></li>';
+	}
+	html += '</ul>';
+
+	/* Service checks + controls */
+	html += '<div class="ps-sub"><%:Service status and control%></div>';
+	html += '<ul class="ps-list">';
+	var svcs = asList(sw.services);
+	for (var j = 0; j < svcs.length; j++) {
+		var s = svcs[j];
+		var sdot = s.running ? 'ps-dot-ok' : (s.enabled ? 'ps-dot-warn' : 'ps-dot-bad');
+		var stxt = s.running ? '<%:Running%>' : (s.enabled ? '<%:Stopped%>' : '<%:Disabled%>');
+		html += '<li><span class="ps-dot ' + sdot + '"></span>'
+		      + '<span class="ps-line-item">' + esc(s.label) + '</span>'
+		      + '<span>' + stxt + '</span>';
+		html += '<button class="ps-btn" onclick="ctrl(\'' + esc(s.name)
+		      + '\',\'start\')"><%:Start%></button>';
+		html += '<button class="ps-btn" onclick="ctrl(\'' + esc(s.name)
+		      + '\',\'stop\')"><%:Stop%></button>';
+		html += '<button class="ps-btn" onclick="ctrl(\'' + esc(s.name)
+		      + '\',\'restart\')"><%:Restart%></button>';
+		html += '<button class="ps-btn" onclick="ctrl(\'' + esc(s.name)
+		      + '\',\'' + (s.enabled ? 'disable' : 'enable')
+		      + '\')">' + (s.enabled ? '<%:Disable%>' : '<%:Enable%>') + '</button>';
+		html += '</li>';
+	}
+	html += '</ul>';
+
+	/* Issue diagnosis */
+	html += '<div class="ps-sub"><%:Diagnostics%></div>';
+	var issues = asList(sw.issues);
+	if (issues.length === 0) {
+		html += '<div class="ps-issues ok"><%:No issues detected.%></div>';
+	} else {
+		html += '<div class="ps-issues"><ul style="margin:0;padding-left:18px">';
+		for (var k = 0; k < issues.length; k++) {
+			html += '<li>' + esc(issues[k]) + '</li>';
+		}
+		html += '</ul></div>';
+	}
+
+	document.getElementById('ps-software').innerHTML = html;
+}
+
+function renderSelect(printers){
+	var sel = document.getElementById('ps-printer');
+	var had = selectedId;
+	sel.innerHTML = '';
+	if (!printers || printers.length === 0) {
+		var o = document.createElement('option');
+		o.value = ''; o.text = '<%:(no printer)%>';
+		sel.appendChild(o);
+		sel.disabled = true;
+		selectedId = null;
+		return;
+	}
+	sel.disabled = (printers.length === 1);
+	var found = false;
+	for (var i = 0; i < printers.length; i++) {
+		var p = printers[i];
+		var o2 = document.createElement('option');
+		o2.value = p.usb_id || ('idx' + i);
+		o2.text = (p.model || '<%:Unknown model%>') + '  [' + (p.usb_id || '?') + ']';
+		sel.appendChild(o2);
+		if (had && (p.usb_id === had)) found = true;
+	}
+	if (!found) selectedId = (printers[0].usb_id || 'idx0');
+	sel.value = selectedId;
+}
+
+function onSelect(v){ selectedId = v; refreshSelected(); }
+
+function refreshSelected(){
+	if (!window._last) return;
+	var printers = window._last.printers || [];
+	var p = null;
+	for (var i = 0; i < printers.length; i++) {
+		if ((printers[i].usb_id || ('idx' + i)) === selectedId) { p = printers[i]; break; }
+	}
+	if (printers.length === 0) {
+		renderDevice(null, true);
+		document.getElementById('ps-consumables').innerHTML = '';
+	} else {
+		renderDevice(p, false);
+		renderConsumables(p);
+	}
+}
+
+/*
+ * Top-level render. Decides between a system-level connection banner and the
+ * per-printer device card, handling every edge case explicitly:
+ *   error        -> detection failed / status file missing / refresh timeout
+ *   initializing -> daemon just started, first probe not done yet
+ *   disconnected -> probed OK but no printer attached (off / not connected)
+ *   connected    -> show printer selector + device + consumables
+ */
+function render(d){
+	window._last = d;
+	var sw = d.software;
+	renderScan(d);
+
+	var state = d.connection_state
+		|| (d.printer_count > 0 ? 'connected' : 'disconnected');
+
+	if (state === 'error') {
+		var detect = d.error && d.error.indexOf('libusb') >= 0;
+		var cls = detect ? 'detection_failed' : 'unavailable';
+		var lbl = detect ? SYS_LABEL.detection_failed : SYS_LABEL.unavailable;
+		showSystemBanner(cls, lbl, d.error || '');
+		clearPrinterUI();
+		renderSoftware(sw);
+		return;
+	}
+	if (state === 'initializing') {
+		showSystemBanner('initializing', SYS_LABEL.initializing,
+			'<%:Probing connected printers, please wait.%>');
+		clearPrinterUI();
+		renderSoftware(sw);
+		return;
+	}
+	if (state === 'disconnected' || state === 'unknown') {
+		showSystemBanner('disconnected', SYS_LABEL.disconnected,
+			'<%:Please connect the printer via USB and turn it on, then wait for a status refresh.%>');
+		clearPrinterUI();
+		renderSoftware(sw);
+		return;
+	}
+
+	/* connected: render the printer card + consumables as before */
+	renderSelect(d.printers || []);
+	refreshSelected();
+	renderSoftware(sw);
+}
+
+/* ---------------------------------------------------------------- */
+/* Test scan (SANE -> BMP). Everything is written to /tmp (tmpfs).    */
+/* ---------------------------------------------------------------- */
+var SCAN_START_URL = '<%=url('admin/services/martis-print/scan_start')%>';
+var SCAN_STATE_URL = '<%=url('admin/services/martis-print/scan_state')%>';
+var SCAN_IMAGE_URL = '<%=url('admin/services/martis-print/scan_image')%>';
+var SCAN_CLEAN_URL = '<%=url('admin/services/martis-print/scan_clean')%>';
+var SERVICE_URL    = '<%=url('admin/services/martis-print/service')%>';
+var STATUS_URL     = '<%=url('admin/services/martis-print/status_json')%>';
+
+var scanBuilt = false;
+var scanTimer = null;
+
+function scanMsg(text, cls){
+	var el = document.getElementById('ps-scan-msg');
+	if (el) {
+		el.className = cls || 'ps-meta';
+		el.innerHTML = text;
+	}
+}
+
+function renderScan(d){
+	var el = document.getElementById('ps-scan');
+	if (!el || scanBuilt) return;
+	var s = (d && d.scan) || {};
+	var bks = asList(s.backends);
+	var html = '<div class="ps-card">';
+
+	/* Scanning is optional: the UI package does not depend on the helper or on
+	 * any specific SANE backend, because the backend is per scanner model.  So
+	 * a box without the scan stack is a supported configuration -- explain
+	 * what is missing instead of hiding the block or showing an error. */
+	if (!s.ready) {
+		html += '<div class="ps-note">';
+		if (!s.tool && !bks.length) {
+			html += '<%:Scanning is disabled: neither the scan helper (printscan) nor a SANE backend is installed.%>';
+		} else if (!s.tool) {
+			html += '<%:Scanning is disabled: the scan helper (printscan) is not installed.%>';
+		} else {
+			html += '<%:Scanning is disabled: no SANE backend is installed.%>';
+		}
+		html += ' <%:Scanning is optional; printing does not depend on it. Install what is missing with opkg, then reload this page.%>';
+		html += '</div>';
+		renderScanDeps(d);
+		html += '</div>';
+		el.innerHTML = html;
+		scanBuilt = true;
+		return;
+	}
+
+	html += '<div class="ps-sub"><%:Test scan%></div>';
+	/* Each label is grouped with its own control so a narrow window wraps
+	 * between field groups, never between a label and the select it names. */
+	html += '<div class="ps-scan-row">'
+		+ '<span class="ps-field">'
+		+ '<span class="ps-flabel"><%:Resolution%></span>'
+		+ '<select id="ps-scan-dpi">'
+		+ '<option value="100">100 dpi</option>'
+		+ '<option value="200" selected>200 dpi</option>'
+		+ '<option value="300">300 dpi</option>'
+		+ '<option value="600">600 dpi</option>'
+		+ '</select>'
+		+ '</span>'
+		+ '<span class="ps-field">'
+		+ '<span class="ps-flabel"><%:Colour%></span>'
+		+ '<select id="ps-scan-mode">'
+		+ '<option value="gray" selected><%:grayscale%></option>'
+		+ '<option value="color"><%:colour%></option>'
+		+ '</select>'
+		+ '</span>'
+		+ '<span class="ps-actions">'
+		+ '<button class="ps-btn" onclick="scanStart()"><%:Start scan%></button>'
+		+ '<button class="ps-btn" onclick="scanClean()"><%:Clear results%></button>'
+		+ '</span>'
+		+ '</div>';
+	html += '<div class="ps-meta">'
+		+ '<%:SANE backends%>: ' + esc(bks.join(', '))
+		+ '</div>';
+	html += '<div id="ps-scan-msg" class="ps-meta"></div>';
+	html += '<div class="ps-preview" id="ps-scan-preview"></div>';
+	html += '</div>';
+	el.innerHTML = html;
+	renderScanDeps(d);
+	scanBuilt = true;
+	scanPoll(0);
+}
+
+/* Scan-only libraries (libsane, libjpeg, libpng).  They live outside the main
+ * dependency list because printing works without them, so a missing entry is
+ * shown as neutral "--" rather than as a fault. */
+function renderScanDeps(d){
+	var el = document.getElementById('ps-scan');
+	if (!el) return;
+	var sd = asList((d && d.software && d.software.scan_deps) || []);
+	if (!sd.length) return;
+	var inuse = !!(d.scan && (d.scan.tool || (d.scan.backends && d.scan.backends.length)));
+	var html = '<ul class="ps-list">';
+	for (var i = 0; i < sd.length; i++) {
+		var e = sd[i];
+		var dot = e.ok ? 'ps-dot-ok' : (inuse ? 'ps-dot-bad' : 'ps-dot-off');
+		var txt = e.ok ? '<%:Installed%>'
+			: (inuse ? '<%:Missing%>' : '<%:Not installed (optional)%>');
+		html += '<li><span class="ps-dot ' + dot + '"></span>'
+		      + '<span class="ps-line-item">' + esc(e.label)
+		      + ' <span class="ps-meta">(' + esc(e.pkg) + ')</span></span>'
+		      + '<span>' + txt + '</span></li>';
+	}
+	html += '</ul>';
+	el.insertAdjacentHTML('beforeend', html);
+}
+
+function scanStart(){
+	var dpi = document.getElementById('ps-scan-dpi').value;
+	var mode = document.getElementById('ps-scan-mode').value;
+	document.getElementById('ps-scan-preview').innerHTML = '';
+	scanMsg('<%:Starting the scan...%>', 'ps-busy');
+	xhrPost(SCAN_START_URL, { dpi: dpi, mode: mode }, function(r){
+		if (r && r.ok) {
+			scanPoll(400);
+		} else {
+			scanMsg('<%:Failed to start the scan%>: '
+				+ esc((r && (r.message || r.error)) || '?'), 'ps-bad');
+		}
+	});
+}
+
+function scanPoll(delay){
+	if (scanTimer) {
+		clearTimeout(scanTimer);
+	}
+	scanTimer = setTimeout(function(){
+		scanTimer = null;
+		xhrGet(SCAN_STATE_URL, function(s){
+			if (!s) return;
+			if (s.status === 'running') {
+				scanMsg(esc(s.message || '<%:Scanning...%>'), 'ps-busy');
+				scanPoll(1000);
+			} else if (s.status === 'done') {
+				var url = SCAN_IMAGE_URL + '?f=' + encodeURIComponent(s.image || '')
+					+ '&t=' + (new Date().getTime());
+				document.getElementById('ps-scan-preview').innerHTML =
+					'<img src="' + url + '" alt="scan" />';
+				scanMsg(tf('<%:Scan finished: %s x %s at %s dpi, %s KB%>',
+					s.width, s.height, s.dpi,
+					Math.round((s.bytes || 0) / 1024)), 'ps-ok');
+			} else if (s.status === 'error') {
+				scanMsg(esc(s.message || '<%:The scan failed%>'), 'ps-bad');
+			}
+		});
+	}, (delay === undefined) ? 1200 : delay);
+}
+
+function scanClean(){
+	xhrPost(SCAN_CLEAN_URL, {}, function(){
+		document.getElementById('ps-scan-preview').innerHTML = '';
+		scanMsg('', 'ps-meta');
+	});
+}
+
+/* ---------------------------------------------------------------- */
+/* Request plumbing.                                                */
+/*                                                                  */
+/* luci.js changed under us: the current XHR.post()/XHR.get() take   */
+/* (url, data, options) and *return a promise* -- the third argument */
+/* is no longer a callback, so passing one silently does nothing     */
+/* (that is why the Start/Stop/Restart/Disable buttons produced no   */
+/* reaction at all, not even an error). The older library is still   */
+/* callback based, so both shapes are handled here: if a promise     */
+/* comes back we use it, otherwise we rely on the callback. The      */
+/* data object is likewise serialised as JSON by the current library */
+/* and as a form body by the old one; the server accepts both.       */
+/* ---------------------------------------------------------------- */
+function xhrJson(ret, fire){
+	if (ret && typeof ret.then === 'function') {
+		ret.then(function(res){
+			var json = null;
+			try { json = res.json(); } catch (e) { json = null; }
+			fire(json);
+		}).catch(function(){ fire(null); });
+	}
+}
+
+function xhrPost(url, data, cb){
+	var done = false;
+	function fire(json){ if (!done) { done = true; cb(json); } }
+	var ret = null;
+	try {
+		ret = XHR.post(url, data, function(x, r){ fire(r); });
+	} catch (e) {
+		fire(null);
+		return;
+	}
+	xhrJson(ret, fire);
+}
+
+function xhrGet(url, cb){
+	var done = false;
+	function fire(json){ if (!done) { done = true; cb(json); } }
+	var ret = null;
+	try {
+		ret = XHR.get(url, null, function(x, r){ fire(r); });
+	} catch (e) {
+		fire(null);
+		return;
+	}
+	xhrJson(ret, fire);
+}
+
+/* Re-read the status snapshot right after an action instead of waiting for
+ * the next poll tick, so a button visibly does something. */
+function refreshStatus(){
+	xhrGet(STATUS_URL, function(d){ if (d) render(d); });
+}
+
+function ctrl(name, action){
+	xhrPost(SERVICE_URL, { service: name, action: action }, function(r){
+		if (r && r.ok) {
+			refreshStatus();
+		} else {
+			var why = (r && (r.message || r.error)) || '';
+			alert('<%:Operation failed%>' + (why ? ': ' + why : ''));
+		}
+	});
+}
+XHR.poll(5, STATUS_URL, null, function(x, d){ if (d) render(d); });
+</script>
+
+<%+footer%>

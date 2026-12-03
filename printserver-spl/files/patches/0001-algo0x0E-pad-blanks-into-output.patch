@@ -1,0 +1,11 @@
+--- a/src/algo0x0e.cpp
++++ b/src/algo0x0e.cpp
+@@ -76,7 +76,7 @@
+ 
+     /* Pad with required blanks. */
+     for(w=0;w<blanks;w++){
+-        data[outputSize++] = 0xff;
++        output[outputSize++] = 0xff;
+     }
+ }
+ 
