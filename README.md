@@ -5,12 +5,12 @@
 把一台只会插 USB 的老打印机，变成手机和电脑都能直接用的无线打印 / 扫描服务器。
 跑在 OpenWrt 上，界面在 LuCI 里，对外只说标准协议：**IPP / AirPrint** 与 **eSCL**，
 客户端不需要安装任何专用软件、驱动或 App。
-
-> 项目名 `martis-print` 沿用作者代号 **Martis**。它要做的事很小：
-> 让一台只会插 USB 的打印机，用今天手机和电脑都认得的协议说话。
-
-实测硬件：**HP LaserJet M1005 MFP**（USB）+ **MT7621 / mipsel_24kc**（Kwrt 25.12，128 MB），
-另有一台 x86_64 虚拟机作为“没有打印机”的对照组。
+实测硬件：
+|测试平台|型号|配置|
+|----|----|---|
+|MIPSLE|Xiaomi R3G|Mediatek MT7621AT 880MHz Dual Core,256MB RAM,128MB Flash，USB 3.0|
+|X86-64|HP t420 thin Client|AMD GX-209JA 1GHz Dual Core,2GB RAM,8GB USB Flash,USB2.0|
+|打印机|HP LaserJet M1005|Laser,Monochrome,MFP,USB,Host-Rendered|
 
 ## 能力一览
 
