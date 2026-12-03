@@ -290,7 +290,7 @@ make package/luci-app-martis-print/compile
 
 ## 文档
 
-随仓库发布的只有本文件、英文版 `README.en.md` 与许可文件（`LICENSE`、`LICENSES/`、
+文档方面，仓库只随附本文件、英文版 `README.en.md` 与许可文件（`LICENSE`、`LICENSES/`、
 `THIRD-PARTY-NOTICES.md`）。正文里提到的 `客户端开发指南.md`、`客户端参考实现.md`、
 `打印通路-实现与验证.md`、`部署安装与验证记录.md` 等，是实现阶段留下的内部文档，
 **不随仓库发布**。
