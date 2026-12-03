@@ -43,3 +43,7 @@
 /testdoc.pdf
 /testdoc.ps
 /_rename.sh
+
+# Python
+__pycache__/
+*.pyc
