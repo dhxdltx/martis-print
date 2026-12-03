@@ -11,8 +11,12 @@ clients need no dedicated app, driver or vendor tool.
 > is small: make a USB-only printer speak the protocols that today's phones and
 > PCs already know.
 
-Tested on an **HP LaserJet M1005 MFP** (USB) behind an **MT7621 / mipsel_24kc**
-router (Kwrt 25.12, 128 MB RAM), with an x86_64 VM as the no-printer control.
+Tested Hardware:
+|Device|Model|Spec|
+|----|----|---|
+|MIPSLE|Xiaomi R3G|Mediatek MT7621AT 880MHz Dual Core,256MB RAM,128MB Flash，USB 3.0|
+|X86-64|HP t420 thin Client|AMD GX-209JA 1GHz Dual Core,2GB RAM,8GB USB Flash,USB2.0|
+|打印机|HP LaserJet M1005|Laser,Monochrome,MFP,USB,Host-Rendered|
 
 ## At a glance
 
