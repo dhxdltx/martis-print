@@ -298,7 +298,7 @@ end
 function index()
 	entry({"admin", "services", "martis-print"},
 		alias("admin", "services", "martis-print", "status"),
-		_("Martis Print"), 60).dependent = false
+		_("martisprint"), 60).dependent = false
 
 	entry({"admin", "services", "martis-print", "status"},
 		template("martis-print/status"), _("Status"), 1)

@@ -74,8 +74,8 @@ msgstr "AirPrint / Mopria 打印机"
 msgid "Backend"
 msgstr "后端"
 
-msgid "Martis Print"
-msgstr "Martis"
+msgid "martisprint"
+msgstr "martisprint"
 
 msgid "Bitmap bridge pbm2raster is missing"
 msgstr "缺少位图转换桥 pbm2raster"
@@ -438,7 +438,7 @@ msgid "Print service (port 9100)"
 msgstr "打印服务（9100 端口）"
 
 msgid "Printer Server Status"
-msgstr "Martis · 状态"
+msgstr "martisprint · 状态"
 
 msgid "Printer device node"
 msgstr "打印机设备节点"

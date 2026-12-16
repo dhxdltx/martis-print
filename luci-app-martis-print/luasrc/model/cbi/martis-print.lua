@@ -3,7 +3,7 @@
 -- file free of non-ASCII characters: scripts/check-i18n.sh enforces it, because
 -- one hard-coded Chinese label means the English UI silently stays Chinese.
 
-m = Map("martis-print", translate("Martis Print"),
+m = Map("martis-print", translate("martisprint"),
 	translate("Share a legacy USB printer for mobile printing (AirPrint / Mopria) " ..
 	          "and scanning (eSCL / AirScan), and display consumable levels."))
 
