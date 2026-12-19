@@ -1066,8 +1066,14 @@ static const char *fmt_from(const char *mime, const unsigned char *magic,
  * log says "bad header" and there is no way to see what the header was.
  * Capped: /tmp is tmpfs and the whole point is to diagnose, not to archive. */
 #define IPP_SAMPLE_MAX (1024 * 1024)
+/* When /tmp/martis-dump exists the incoming raster of a job is kept in full
+ * (up to this cap) as /tmp/martis-last.<fmt> -- see submit_doc(). tmpfs on a
+ * 128 MB box cannot afford megabytes per job, so it is opt-in via a marker
+ * file that a reboot removes, never a config knob. */
+#define IPP_DUMP_MAX   (16 * 1024 * 1024)
 
-static size_t save_sample(int fd, off_t off, size_t len, const char *path)
+static size_t save_sample_cap(int fd, off_t off, size_t len, const char *path,
+                              size_t cap)
 {
 	char buf[4096];
 	size_t saved = 0;
@@ -1075,8 +1081,8 @@ static size_t save_sample(int fd, off_t off, size_t len, const char *path)
 	if (ofd < 0) {
 		return 0;
 	}
-	if (len > IPP_SAMPLE_MAX) {
-		len = IPP_SAMPLE_MAX;
+	if (len > cap) {
+		len = cap;
 	}
 	if (lseek(fd, off, SEEK_SET) >= 0) {
 		size_t left = len;
@@ -1095,6 +1101,11 @@ static size_t save_sample(int fd, off_t off, size_t len, const char *path)
 	}
 	close(ofd);
 	return saved;
+}
+
+static size_t save_sample(int fd, off_t off, size_t len, const char *path)
+{
+	return save_sample_cap(fd, off, len, path, IPP_SAMPLE_MAX);
 }
 
 static int submit_doc(int fd, off_t off, size_t doclen, const char *mime)
@@ -1225,6 +1236,17 @@ static int submit_doc(int fd, off_t off, size_t doclen, const char *mime)
 		if (psz <= 0 || lseek(pfd, 0, SEEK_SET) < 0) {
 			close(pfd);
 			return ST_INTERNAL_ERROR;
+		}
+		/* Opt-in capture for diagnosing a real client's raster (see
+		 * IPP_DUMP_MAX): a printer-side complaint like "content is tiny"
+		 * cannot be answered from the log line alone. */
+		if (access("/tmp/martis-dump", F_OK) == 0) {
+			char keep[64];
+			snprintf(keep, sizeof(keep), "/tmp/martis-last.%s", fmt);
+			size_t s = save_sample_cap(fd, off, doclen, keep,
+			                           IPP_DUMP_MAX);
+			syslog(LOG_NOTICE, "IPP: kept incoming %s sample: %zu of "
+			       "%zu bytes -> %s", what, s, doclen, keep);
 		}
 		if (pj_submit_fd(pfd, "pbm", (size_t)psz) != 0) {
 			close(pfd);
