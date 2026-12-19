@@ -23,6 +23,7 @@ Tested Hardware:
 | Capability | Protocol / port | Clients |
 |---|---|---|
 | Wireless printing | IPP / AirPrint · TCP **631** | Native print dialogs on iOS, macOS, Windows, Android |
+| Driverless raster printing | IPP · PWG Raster (`image/pwg-raster`) / Apple URF (`image/urf`) | Windows IPP class driver, macOS / iOS AirPrint |
 | Raw printing | Raw (JetDirect) · TCP **9100** | Legacy drivers, `nc`, scripts |
 | Wireless scanning | eSCL / AirScan · TCP **8090** | NAPS2, Mopria Scan, iOS Files / Notes |
 | Status & consumables | HTTP REST + LuCI | Browser |
@@ -32,6 +33,12 @@ Tested Hardware:
 
 ### Printing
 
+- **Input formats**: PDF, PostScript, JPEG, plus the driverless rasters
+  **PWG Raster** (`image/pwg-raster`, PWG 5102.4 — Windows IPP class driver /
+  Mopria) and **Apple URF** (`image/urf` — macOS / iOS AirPrint);
+  `application/octet-stream` is recognised by magic bytes. PWG / URF are decoded
+  server-side to PBM and handed straight to the encoder stage **without
+  Ghostscript** (details in Known limitations #7).
 - **29 printer types.** `print.type` describes what the **attached printer**
   understands, not what clients send; clients always send PDF or PS and the
   server converts.
@@ -40,8 +47,8 @@ Tested Hardware:
     18 dialect entries across 9 foo2 encoders, plus SpliX (SPL) and brlaser
     (Brother HBP/GDI).
   - **6 standard languages** — PCL5, PCL5c, PCL5e, PCL XL, PCL XL colour and
-    PostScript, all written directly by the bundled Ghostscript with **no
-    encoder package at all**.
+    PostScript, all written directly by Ghostscript from `printserver-gs` with
+    **no encoder package at all**.
   - **3 native drivers** — Brother HL-1250, HL-1240, and a `legacy` entry
     covering 19 older engines (dot-matrix, 1990s inkjets, old lasers).
 - **`print.type=auto` (default)** reads the printer's IEEE 1284 device ID and
@@ -145,7 +152,7 @@ Details that bite in practice:
 | Package | Role | Needed |
 |---|---|---|
 | `martis-print` **1.0.0-1** | The daemon: IPP:631 + Raw:9100 + status / consumables + service orchestration + type detection | yes |
-| `printserver-gs` **10.05.1-8** | Ghostscript 10.05.1, built in-tree with built-in fonts and CMaps (36 devices) | yes |
+| `printserver-gs` **10.05.1-8** | Ghostscript 10.05.1, built in-tree with built-in fonts and CMaps (36 devices); needed for PDF / PS / JPEG rendering and PCL/PS output | as needed |
 | `luci-app-martis-print` **1.0.0-4** | LuCI app: toggles, status, consumables, printer type, test scan | recommended |
 | `luci-i18n-martis-print-zh-cn` **261106.55291** | Chinese language pack (236 entries). Without it the UI is English | optional |
 | `printserver-foo2` **20201003-2** | The foo2zjs family: 9 encoders covering 18 host-based dialects | as needed |
@@ -155,6 +162,14 @@ Details that bite in practice:
 | `printscan` **1.0.0-6** | One-shot scan → BMP CLI behind the LuCI test-scan button | optional |
 | `sane-backend-hpljm1005` **1.4.0-2** | SANE backend for the **M1005 / M1120 scan head only** | optional |
 
+> **Ghostscript is not required.** Both driverless raster paths (PWG Raster and
+> Apple URF) decode and encode server-side, and `print.mode=raw` passes bytes
+> through — none of them touches gs, so they remain advertised and printable on
+> a box with no Ghostscript at all (see Known limitations #7). `printserver-gs`
+> is only needed to render PDF / PostScript / JPEG into PCL / PS or raster;
+> without it those jobs are refused explicitly (`0x040a` + log) rather than
+> feeding the processor to the printer.
+>
 > **Scanning is optional, and the UI package does not depend on it.** Making the
 > scan backends a dependency would put an HP-only SANE backend plus
 > libsane / libjpeg / libpng on every box — pointless for users whose printer is
@@ -189,7 +204,9 @@ scan sheets with no IP address to enter.
 
 For a fresh firmware, see **`全新OpenWrt部署包清单.md`**: **61 packages** in
 total (10 from this feed + 51 dependencies), **17.31 MB** installed, of which
-Ghostscript is 11.11 MB.
+Ghostscript is 11.11 MB. `printserver-gs` is an as-needed item: deployments that
+only use PWG Raster / URF driverless raster or raw passthrough can skip it and
+save those 11.11 MB.
 
 > Both `martis-print` and `airsane` depend on `avahi-daemon` (provided by
 > `avahi-dbus-daemon` on Kwrt): the `_ipp._tcp` / `_uscan._tcp` records are
@@ -239,8 +256,8 @@ Ghostscript is 11.11 MB.
 6. **Scanning and printing share the USB bus**, so printing is more likely to
    fail while a scan runs. Physical margins also vary by ±2 mm from sheet
    feeding — which is why `print.margin` defaults to 5 mm rather than 3 mm.
-7. **Driverless printing uses two raster paths — PWG Raster and Apple Raster.
-   XPS is not supported.** Microsoft's IPP class driver sends
+7. **Driverless raster printing supports PWG Raster and Apple URF; XPS is not
+   supported.** Microsoft's IPP class driver sends
    `image/pwg-raster` (the raster format Mopria / IPP Everywhere mandate);
    macOS and iOS over AirPrint send `image/urf` (Apple Raster). Both are decoded
    into multi-page PBM and handed to the same encoder stage:

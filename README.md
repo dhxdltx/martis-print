@@ -17,6 +17,7 @@
 | 能力 | 协议 / 端口 | 客户端 |
 |---|---|---|
 | 无线打印 | IPP / AirPrint · TCP **631** | iOS、macOS、Windows、Android 原生打印面板 |
+| 免驱栅格打印 | IPP · PWG Raster (`image/pwg-raster`) / Apple URF (`image/urf`) | Windows IPP 类驱动、macOS / iOS AirPrint |
 | 原始打印 | Raw (JetDirect) · TCP **9100** | 老式驱动、`nc`、脚本 |
 | 无线扫描 | eSCL / AirScan · TCP **8090** | NAPS2、Mopria Scan、iOS「文件 / 备忘录」 |
 | 状态与耗材 | HTTP REST + LuCI | 浏览器 |
@@ -26,12 +27,16 @@
 
 ### 打印
 
+- **输入格式**：PDF、PostScript、JPEG，以及免驱栅格 **PWG Raster**（`image/pwg-raster`，
+  PWG 5102.4，Windows IPP 类驱动 / Mopria）与 **Apple URF**（`image/urf`，macOS / iOS
+  AirPrint）；`application/octet-stream` 按魔数自动识别。PWG / URF 由服务端解码成 PBM
+  直接交给编码器，**完全不经过 Ghostscript**（细则见「已知限制」第 7 条）。
 - **29 种打印机类型**。`print.type` 描述的是“**这台打印机听得懂什么**”，而不是客户端发什么；
   客户端始终发 PDF / PS，转换由服务器完成。
   - **主机型 20 种**：打印机本身没有页面语言，主机负责光栅化再封进厂商私有流 ——
     9 个 foo2 编码器共 18 个方言档，加 SpliX（SPL）与 brlaser（Brother HBP/GDI）。
   - **标准语言 6 种**：PCL5 / PCL5c / PCL5e / PCL XL / PCL XL 彩色 / PostScript，
-    全部由内置 Ghostscript 直接输出，**不需要任何编码器包**。
+    全部由 `printserver-gs` 里的 Ghostscript 直接输出，**不需要任何编码器包**。
   - **原生驱动 3 种**：Brother HL-1250、HL-1240，以及覆盖 19 台老机器的 `legacy` 档
     （针式打印机、90 年代喷墨、老式激光）。
 - **`print.type=auto`（默认）**：读取 USB 打印机的 IEEE 1284 设备 ID，从 `CMD` 字段判断语言。
@@ -110,7 +115,7 @@
 | 包 | 作用 | 必需 |
 |---|---|---|
 | `martis-print` **1.0.0-1** | 本体：IPP:631 + Raw:9100 + 状态 / 耗材 + 服务编排 + 类型判定 | 是 |
-| `printserver-gs` **10.05.1-8** | Ghostscript 10.05.1（自编，内建字体与 CMap，36 个驱动） | 是 |
+| `printserver-gs` **10.05.1-8** | Ghostscript 10.05.1（自编，内建字体与 CMap，36 个驱动）；PDF / PS / JPEG 渲染与 PCL/PS 输出需要 | 按需 |
 | `luci-app-martis-print` **1.0.0-4** | LuCI 界面：开关、状态、耗材、类型、测试扫描 | 建议 |
 | `luci-i18n-martis-print-zh-cn` **261106.55291** | 中文语言包（236 条）。不装则界面为英文 | 可选 |
 | `printserver-foo2` **20201003-2** | foo2zjs 全家桶：9 个编码器，覆盖 18 个主机型方言档 | 按需 |
@@ -120,6 +125,11 @@
 | `printscan` **1.0.0-6** | 一次性扫描 → BMP 命令行工具，供 LuCI「测试扫描」使用 | 可选 |
 | `sane-backend-hpljm1005` **1.4.0-2** | **仅** M1005 / M1120 扫描头的 SANE 后端 | 可选 |
 
+> **Ghostscript 不是必需的。** PWG Raster / Apple URF 两条免驱栅格路径在服务端解码、编码，
+> 以及 `print.mode=raw` 直通，都不经过 gs；整机没装 gs 时它们仍照常通告并出纸（见
+> 「已知限制」第 7 条）。只有 PDF / PostScript / JPEG 渲染成 PCL / PS 或栅格时才需要
+> `printserver-gs`，缺它时这些作业会被明确拒绝（`0x040a` + 日志），不会把处理器灌给打印机。
+>
 > **扫描是可选的，界面包不依赖它。** 把扫描后端写进依赖，等于给每台机器都装一套
 > HP 专用后端加 libsane / libjpeg / libpng——对“打印机是 PCL 激光机或佳能喷墨”的
 > 用户毫无意义，而且最终用户的打印机不一定是 M1005。界面包只依赖 `martis-print`，
@@ -149,6 +159,8 @@ opkg install airsane printscan sane-backend-hpljm1005
 
 首次部署请对照 **`全新OpenWrt部署包清单.md`**：新固件上共 **61 个包**
 （10 个自有 + 51 个依赖），装完占 **17.31 MB**，其中 Ghostscript 11.11 MB。
+`printserver-gs` 为按需项：只用 PWG Raster / URF 免驱栅格或 raw 直通的场景可以不装，
+可省下这 11.11 MB。
 
 > `martis-print` 与 `airsane` 都依赖 `avahi-daemon`（Kwrt 上由 `avahi-dbus-daemon` 提供）。
 > mDNS 记录由 avahi 发布，不是守护进程自己发的——没有它，端口全开但客户端列表里什么都看不到。
@@ -189,7 +201,7 @@ opkg install airsane printscan sane-backend-hpljm1005
    `status.json` 的 `failed` / `last_error`。`printer-state` 同理，没接打印机也返回 idle。
 6. **扫描与打印共用 USB**：扫描期间打印更容易失败。另外真实出纸的边距会随走纸有 ±2 mm 抖动，
    这正是 `print.margin` 默认取 5 mm 而不是 3 mm 的原因。
-7. **免驱打印走两条栅格路：PWG Raster 与 Apple Raster；XPS 不做**。
+7. **免驱栅格支持 PWG Raster 与 Apple URF 两种格式；XPS 不做**。
    Microsoft IPP 类驱动发 `image/pwg-raster`（Mopria / IPP Everywhere 的强制栅格格式），
    macOS / iOS 的 AirPrint 发 `image/urf`（Apple Raster）。两者都由服务端就地解码成多页
    PBM，再交给打印机编码器：
