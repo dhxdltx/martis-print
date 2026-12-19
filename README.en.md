@@ -270,10 +270,15 @@ Ghostscript is 11.11 MB.
    **On this path the paper size comes from the client**, not from
    `print.paper` or `print.margin`: the client rasterises whatever paper it has
    selected and the device prints it as-is. So the server advertises
-   `print.paper` through `media-supported`, `media-size-supported` and
-   **`media-col-database`** -- macOS reads only the last one (with just the
-   first two, its paper list is empty and Pages shows no size at all). With it,
-   a Mac rasterises A4 (4960x7015) instead of Letter (5100x6600).
+   **only the configured sheet** (`print.paper`) through `media-supported`,
+   `media-size-supported`, `media-col-database`, `media-col-default` and
+   `media-col-ready`, plus `media-*-margin-supported = 0`. Listing A5/Letter/
+   Legal as well invites a client to pick the "closest" sheet: measured, a
+   221.9x285.4 mm PDF was sent as Letter (5100x6600), and without the
+   margin-supported attributes the client fitted the page into its built-in
+   1in/1.25in margin box (6.5x8.5in) -- 75% content with 25/32 mm white
+   borders. `foo2xqx` now also gets `-p <DMPAPER>` so the QXQ page header no
+   longer always says Letter.
    **After changing paper capabilities the printer must be removed and re-added**:
    macOS caches them in the PPD at add time and never renegotiates.
 

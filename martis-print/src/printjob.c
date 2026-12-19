@@ -707,6 +707,33 @@ static int convert_for(const char *fmt)
 	return 1;
 }
 
+/* DMPAPER code for foo2xqx's -p (xqx.h / DEVMODE paper ids; foo2xqx only
+ * knows these values). Without -p the QXQ page header says DMPAPER_LETTER
+ * (1) on every sheet, so an A4 raster still arrives on the wire declared as
+ * Letter. The other foo2 encoders have their own paper-code tables and are
+ * not given this option. */
+static int xqx_paper_code(const char *paper)
+{
+	static const struct { const char *name; int code; } t[] = {
+		{ "letter",    1 },   /* DMPAPER_LETTER  */
+		{ "ledger",    4 },   /* DMPAPER_LEDGER  (17 x 11 in) */
+		{ "tabloid",   3 },   /* DMPAPER_TABLOID (11 x 17 in) */
+		{ "legal",     5 },   /* DMPAPER_LEGAL   */
+		{ "executive", 7 },   /* DMPAPER_EXECUTIVE */
+		{ "a3",        8 },   /* DMPAPER_A3      */
+		{ "a4",        9 },   /* DMPAPER_A4      */
+		{ "a5",       11 },   /* DMPAPER_A5      */
+		{ "b4",       12 },   /* DMPAPER_B4      */
+		{ "b5",       13 },   /* DMPAPER_B5      */
+	};
+	for (size_t i = 0; i < sizeof(t) / sizeof(t[0]); i++) {
+		if (strcasecmp(paper, t[i].name) == 0) {
+			return t[i].code;
+		}
+	}
+	return 9;                       /* A4, same fallback as page_pixels() */
+}
+
 /* pbm2raster always ships next to rastertoqpdl, so derive its path from the
  * encoder instead of hard-coding /usr/bin: the test harness overrides -x and
  * keeps both binaries in one scratch directory. */
@@ -827,6 +854,12 @@ static void build_command(char *out, size_t len, const char *fmt)
 		 * (Measured: the whole colour path silently produced header-only
 		 * jobs before -c was added.) */
 		char opt[48] = "";
+		/* xqx-only: -p <DMPAPER> so the page header names the sheet that is
+		 * actually in the tray (see xqx_paper_code). */
+		char pap[16] = "";
+		if (strcmp(pj.pdl, "xqx") == 0) {
+			snprintf(pap, sizeof(pap), " -p%d", xqx_paper_code(pj.paper));
+		}
 		/* Only for a Ghostscript render: bitcmyk writes raw CMYK planes
 		 * with no header, so the encoder has to be told the geometry AND
 		 * that the input is CMYK.
@@ -848,8 +881,8 @@ static void build_command(char *out, size_t len, const char *fmt)
 		 * PBM reader takes the page size from the P4 header, which is why
 		 * the monochrome path needs no geometry at all. */
 		if (strcmp(fmt, "pbm") == 0) {
-			snprintf(out, len, "%s %s %s%s -r%s",
-			         launcher, pj.enc, args, opt, pj.res);
+			snprintf(out, len, "%s %s %s%s -r%s%s",
+			         launcher, pj.enc, args, opt, pj.res, pap);
 			return;
 		}
 		/* ps / pdf: render at the printer resolution, then encode.
@@ -859,9 +892,9 @@ static void build_command(char *out, size_t len, const char *fmt)
 		         "TMPDIR=/tmp %s -q -dBATCH -dNOPAUSE -sDEVICE=%s "
 		         "-r%s -sPAPERSIZE=%s -dFIXEDMEDIA %s-dFitPage "
 		         "-sOutputFile=- - | "
-		         "%s %s %s%s -r%s",
+		         "%s %s %s%s -r%s%s",
 		         pj.gs, device, pj.res, paper_lc, dev,
-		         launcher, pj.enc, args, opt, pj.res);
+		         launcher, pj.enc, args, opt, pj.res, pap);
 		return;
 	}
 
@@ -1541,6 +1574,7 @@ static void start_job(void)
 				.encoder = pj.enc,
 				.res     = pj.res,
 				.paper   = pj.paper,
+				.paper_code = xqx_paper_code(pj.paper),
 				.dev_w   = dw[0] ? dw : NULL,
 				.dev_h   = dh[0] ? dh : NULL,
 				.src_fd  = cfd,

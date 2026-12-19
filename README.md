@@ -209,10 +209,12 @@ opkg install airsane printscan sane-backend-hpljm1005
    编码器阶段）。栅格是 1bpp 单色，`print.color=1` 的机器经这条路只出黑白。
    **因此无 gs 的设备也能给 Apple 设备用**：声明了 `image/urf` 后，Mac 会按它发栅格而不是 PDF。
    **栅格路径的纸张尺寸由客户端决定**，`print.paper` 与 `print.margin` 都不参与——客户端
-   按它选定的纸型栅格化，服务端照原样印。为了让客户端能选对，服务端用
-   `media-supported` + `media-size-supported` + **`media-col-database`** 通告 `print.paper`：
-   macOS 只读最后一套（只有前两套时它的纸张列表是空的、Pages 显示不出尺寸），加上之后
-   Mac 实测按 A4 输出 4960×7015，之前是 Letter 5100×6600。
+   按它选定的纸型栅格化，服务端照原样印。服务端只通告 **`print.paper` 这一种纸**
+   （`media-supported` + `media-size-supported` + `media-col-database` + `media-col-default`
+   + `media-col-ready`，另带 `media-*-margin-supported = 0`）：多列 A5/Letter/Legal 时客户端会
+   挑"尺寸最接近"的纸——实测一份 221.9×285.4 mm 的 PDF 被选了 Letter（5100×6600），且缺
+   `media-*-margin-supported` 时客户端按内置 1 in/1.25 in 边距把整页缩进 6.5×8.5 in，内容只剩
+   75%、四周 25/32 mm 白边。`foo2xqx` 现在也拿 `-p <DMPAPER>`，QXQ 页头不再恒为 Letter。
    **改动纸张能力后必须删掉打印机重加**：macOS 把能力写进 PPD，不重加不会重新协商。
 
 客户端如何绕过这些坑，见 **`客户端开发指南.md`** §9。

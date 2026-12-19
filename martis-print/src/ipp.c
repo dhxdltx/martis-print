@@ -368,6 +368,8 @@ struct ipp_req {
 	char lang[16];
 	char docfmt[96];
 	char jobname[128];
+	char media[48];         /* job template media keyword, "" = unset   */
+	char scaling[24];       /* print-scaling job attribute, "" = unset  */
 	int  res_x, res_y;      /* printer-resolution job attribute, 0 = unset */
 	size_t attr_end;        /* offset of the document data             */
 };
@@ -398,6 +400,7 @@ static int parse_ipp(const unsigned char *b, size_t n, struct ipp_req *q)
 	q->op = be16(b + 2);
 	q->id = be32(b + 4);
 	q->charset[0] = q->lang[0] = q->docfmt[0] = q->jobname[0] = '\0';
+	q->media[0] = q->scaling[0] = '\0';
 	q->res_x = q->res_y = 0;
 	q->attr_end = 0;
 
@@ -443,6 +446,10 @@ static int parse_ipp(const unsigned char *b, size_t n, struct ipp_req *q)
 			copy_trunc(q->docfmt, sizeof(q->docfmt), val, vl);
 		} else if (name_is(name, nl, "job-name")) {
 			copy_trunc(q->jobname, sizeof(q->jobname), val, vl);
+		} else if (name_is(name, nl, "media")) {
+			copy_trunc(q->media, sizeof(q->media), val, vl);
+		} else if (name_is(name, nl, "print-scaling")) {
+			copy_trunc(q->scaling, sizeof(q->scaling), val, vl);
 		} else if (name_is(name, nl, "printer-resolution")) {
 			/* resolution (0x32): x u32, y u32, units u8. A PWG Raster
 			 * page header carries no dpi at all, so this attribute is
@@ -830,40 +837,67 @@ static void add_printer_attrs(struct obuf *b)
 	 *   media-supported       keyword list (RFC 8011)
 	 *   media-size-supported  1setOf collection (IPP Everywhere / AirPrint)
 	 *
-	 * The second one is what Apple's print dialog builds its paper menu from:
-	 * with only the keyword list a Mac offers "Letter" and "Other" -- exactly
-	 * the mismatch that made it rasterise Letter (5100x6600) for an A4 tray and
-	 * lose 3 mm on each side. Dimensions are hundredths of a millimetre.
+	 * The second one is what Apple's print dialog builds its paper menu from.
+	 * Dimensions are hundredths of a millimetre.
 	 *
-	 * The list is ordered so the first entry, media-default and media-size all
-	 * follow print.paper: the dialog then preselects the paper actually loaded
-	 * instead of whatever the client considers default. */
-	const int paper_letter = (strcasecmp(pj_paper(), "letter") == 0);
-	static const struct { const char *name; int w, h; } mtab[4] = {
-		{ "iso_a4_210x297mm",  21000, 29700 },
-		{ "na_letter_8.5x11in", 21590, 27940 },
-		{ "iso_a5_148x210mm",   14800, 21000 },
-		{ "na_legal_8.5x14in",  21590, 35560 },
+	 * ONLY the configured sheet is advertised. The tray holds one paper at a
+	 * time (print.paper); a longer list lets clients choose the wrong one.
+	 * Measured 2026-12-19: a client offered A4 first picked Letter for a
+	 * 221.9x285.4 mm PDF (closest dimensions), rasterised at 5100x6600 and
+	 * then fit the page into its own default 1in/1.25in margin box -- content
+	 * at 75% with 25/32 mm white borders on an A4 tray. With one entry there
+	 * is nothing to mis-pick.
+	 *
+	 * The media-*-margin-supported integers below must be present too:
+	 * without them a client that does not read the media-col margins assumes
+	 * built-in default margins (6.5x8.5 in printable on Letter) even though
+	 * media-col-default says 0. media-col-ready repeats the collection form
+	 * for clients that pick the default from the loaded media. */
+	struct paper_kw { const char *name, *kw; int w, h; };
+	static const struct paper_kw ptab[] = {
+		{ "a3",        "iso_a3_297x420mm",         29700, 42000 },
+		{ "a4",        "iso_a4_210x297mm",         21000, 29700 },
+		{ "a5",        "iso_a5_148x210mm",         14800, 21000 },
+		{ "a6",        "iso_a6_105x148mm",         10500, 14800 },
+		{ "b4",        "iso_b4_250x353mm",         25000, 35300 },
+		{ "b5",        "iso_b5_176x250mm",         17600, 25000 },
+		{ "executive", "na_executive_7.25x10.5in", 18415, 26670 },
+		{ "legal",     "na_legal_8.5x14in",        21590, 35560 },
+		{ "letter",    "na_letter_8.5x11in",       21590, 27940 },
+		{ "ledger",    "na_ledger_11x17in",        27940, 43180 },
+		{ "tabloid",   "na_ledger_11x17in",        27940, 43180 },
 	};
-	const int first = paper_letter ? 1 : 0;          /* swap A4 / Letter */
-	const int order[4] = { first, first ^ 1, 2, 3 };
-
-	for (int i = 0; i < 4; i++) {
-		a_str(b, 0x44, i == 0 ? "media-supported" : NULL,
-		      mtab[order[i]].name);
+	const struct paper_kw *pe = NULL;
+	for (size_t i = 0; i < sizeof(ptab) / sizeof(ptab[0]); i++) {
+		if (strcasecmp(pj_paper(), ptab[i].name) == 0) {
+			pe = &ptab[i];
+			break;
+		}
 	}
-	a_str(b, 0x44, "media-default", mtab[order[0]].name);
-	a_str(b, 0x44, "media-ready", mtab[order[0]].name);
-
-	for (int i = 0; i < 4; i++) {
-		a_coll_begin(b, i == 0 ? "media-size-supported" : NULL);
-		a_coll_int(b, "x-dimension", mtab[order[i]].w);
-		a_coll_int(b, "y-dimension", mtab[order[i]].h);
-		a_coll_end(b);
+	if (!pe) {
+		pe = &ptab[1];                  /* A4, same fallback as page_pixels */
 	}
+
+	a_str(b, 0x44, "media-supported", pe->kw);
+	a_str(b, 0x44, "media-default", pe->kw);
+	a_str(b, 0x44, "media-ready", pe->kw);
+
+	/* Zero margins: the PWG/URF path is driven by the client's page size and
+	 * the hardware keeps its ~4 mm unprintable border (declared 0 here has
+	 * been the convention since media-col was added). */
+	a_int(b, "media-bottom-margin-supported", 0);
+	a_int(b, "media-left-margin-supported", 0);
+	a_int(b, "media-right-margin-supported", 0);
+	a_int(b, "media-top-margin-supported", 0);
+
+	a_coll_begin(b, "media-size-supported");
+	a_coll_int(b, "x-dimension", pe->w);
+	a_coll_int(b, "y-dimension", pe->h);
+	a_coll_end(b);
+
 	a_coll_begin(b, "media-size");
-	a_coll_int(b, "x-dimension", mtab[order[0]].w);
-	a_coll_int(b, "y-dimension", mtab[order[0]].h);
+	a_coll_int(b, "x-dimension", pe->w);
+	a_coll_int(b, "y-dimension", pe->h);
 	a_coll_end(b);
 
 	/* media-col-database: the complete list of papers this queue accepts.
@@ -873,35 +907,52 @@ static void add_printer_attrs(struct obuf *b)
 	 * dimensions) are not enough. Measured on macOS 15: with those two present
 	 * but this absent, Pages showed no paper size at all and System Settings
 	 * could not display one, while Microsoft Word still offered A4 because it
-	 * ships its own list. Same members as media-col-default, repeated per paper.
+	 * ships its own list.
 	 *
 	 * RFC 8010 section 3.1.6: begCollection carries value-length 0 and the set
 	 * is delimited by endCollection -- do not "helpfully" backpatch a length. */
-	for (int i = 0; i < 4; i++) {
-		a_coll_begin(b, i == 0 ? "media-col-database" : NULL);
-		a_coll_key(b, "media-size");
-		a_coll_begin(b, NULL);
-		a_coll_int(b, "x-dimension", mtab[order[i]].w);
-		a_coll_int(b, "y-dimension", mtab[order[i]].h);
-		a_coll_end(b);
-		a_coll_int(b, "media-bottom-margin", 0);
-		a_coll_int(b, "media-left-margin", 0);
-		a_coll_int(b, "media-right-margin", 0);
-		a_coll_int(b, "media-top-margin", 0);
-		a_coll_key(b, "media-type");
-		a_str(b, 0x44, NULL, "stationery");
-		a_coll_key(b, "media-source");
-		a_str(b, 0x44, NULL, "auto");
-		a_coll_end(b);
-	}
+	a_coll_begin(b, "media-col-database");
+	a_coll_key(b, "media-size");
+	a_coll_begin(b, NULL);
+	a_coll_int(b, "x-dimension", pe->w);
+	a_coll_int(b, "y-dimension", pe->h);
+	a_coll_end(b);
+	a_coll_int(b, "media-bottom-margin", 0);
+	a_coll_int(b, "media-left-margin", 0);
+	a_coll_int(b, "media-right-margin", 0);
+	a_coll_int(b, "media-top-margin", 0);
+	a_coll_key(b, "media-type");
+	a_str(b, 0x44, NULL, "stationery");
+	a_coll_key(b, "media-source");
+	a_str(b, 0x44, NULL, "auto");
+	a_coll_end(b);
 
 	/* Collection form of the default paper: ipptool, IPP Everywhere and
 	 * Mopria clients request it before anything else. */
 	a_coll_begin(b, "media-col-default");
 	a_coll_key(b, "media-size");
 	a_coll_begin(b, NULL);
-	a_coll_int(b, "x-dimension", mtab[order[0]].w);
-	a_coll_int(b, "y-dimension", mtab[order[0]].h);
+	a_coll_int(b, "x-dimension", pe->w);
+	a_coll_int(b, "y-dimension", pe->h);
+	a_coll_end(b);
+	a_coll_int(b, "media-bottom-margin", 0);
+	a_coll_int(b, "media-left-margin", 0);
+	a_coll_int(b, "media-right-margin", 0);
+	a_coll_int(b, "media-top-margin", 0);
+	a_coll_key(b, "media-type");
+	a_str(b, 0x44, NULL, "stationery");
+	a_coll_key(b, "media-source");
+	a_str(b, 0x44, NULL, "auto");
+	a_coll_end(b);
+
+	/* media-col-ready: what is actually in the tray right now (the same
+	 * sheet, margins included). Android's parser prefers this over
+	 * media-ready when choosing the default media. */
+	a_coll_begin(b, "media-col-ready");
+	a_coll_key(b, "media-size");
+	a_coll_begin(b, NULL);
+	a_coll_int(b, "x-dimension", pe->w);
+	a_coll_int(b, "y-dimension", pe->h);
 	a_coll_end(b);
 	a_coll_int(b, "media-bottom-margin", 0);
 	a_coll_int(b, "media-left-margin", 0);
@@ -1350,7 +1401,7 @@ static int handle_conn(int cfd, struct rd *r)
 	char head[IPP_HEAD_MAX];
 	char method[8] = { 0 }, path[160] = { 0 }, ver[16] = { 0 };
 	char te[64] = { 0 }, cls[32] = { 0 }, expect[64] = { 0 }, host[80] = { 0 };
-	char conn[64] = { 0 };
+	char conn[64] = { 0 }, ua[80] = { 0 };
 
 	ip.keepalive = 0;
 	ip.head_only = 0;
@@ -1375,6 +1426,7 @@ static int handle_conn(int cfd, struct rd *r)
 	}
 	ip.head_only = (strcasecmp(method, "HEAD") == 0);
 
+	hdr_get(head, "User-Agent", ua, sizeof(ua));
 	hdr_get(head, "Host", host, sizeof(host));
 	if (host[0]) {
 		/* Strip the port, and the brackets of an IPv6 literal: every URI
@@ -1475,9 +1527,15 @@ static int handle_conn(int cfd, struct rd *r)
 	/* One line per request. Without it a client that fails before printing
 	 * leaves no trace at all: the spooler just says "error" and the device
 	 * log is empty. */
-	syslog(LOG_INFO, "IPP: %s %s op=0x%04x body=%lu doc=%zu fmt=%s",
+	/* media/print-scaling/UA make a client-side layout complaint readable
+	 * from the log alone: a page rasterised for the wrong sheet shows up as
+	 * media=na_letter... here while the tray print.paper says A4. */
+	syslog(LOG_INFO, "IPP: %s %s op=0x%04x body=%lu doc=%zu fmt=%s "
+	       "media=%s scaling=%s ua=\"%s\"",
 	       method, path, q.op, total, doclen,
-	       q.docfmt[0] ? q.docfmt : "(none)");
+	       q.docfmt[0] ? q.docfmt : "(none)",
+	       q.media[0] ? q.media : "(none)",
+	       q.scaling[0] ? q.scaling : "(none)", ua);
 	struct obuf b = { 0 };
 
 	switch (q.op) {

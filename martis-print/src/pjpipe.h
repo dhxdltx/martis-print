@@ -24,6 +24,7 @@ typedef struct {
 	const char *encoder;   /* foo2xqx binary (must support -F / -K)     */
 	const char *res;       /* raster resolution, e.g. 600x600           */
 	const char *paper;     /* paper name passed to gs, e.g. A4          */
+	int         paper_code; /* foo2xqx -p DMPAPER id for that sheet     */
 	/* Printable area, in PostScript points, as decimal strings ("572.2963").
 	 * -sPAPERSIZE names the sheet in the tray; this pair says how much of
 	 * it the engine can actually reach, and gs then fits the page into

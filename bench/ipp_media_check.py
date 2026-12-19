@@ -30,6 +30,9 @@ TAG_NAMES = {
 MEDIA_ATTRS = {
     "media-supported", "media-default", "media-ready", "media-size",
     "media-size-supported", "media-col-default", "media-col-database",
+    "media-col-ready", "media-bottom-margin-supported",
+    "media-left-margin-supported", "media-right-margin-supported",
+    "media-top-margin-supported",
 }
 
 

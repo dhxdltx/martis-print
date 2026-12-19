@@ -316,10 +316,11 @@ static pid_t spawn_encoder(const pjpipe_cfg_t *cfg, int in_fd, int out_fd)
 	if (pid != 0) {
 		return pid;
 	}
-	char res[32];
+	char res[32], pap[16];
 	res_arg(res, sizeof(res), cfg->res);
+	snprintf(pap, sizeof(pap), "-p%d", cfg->paper_code);
 	child_fds(in_fd, out_fd);
-	execl(cfg->encoder, "foo2xqx", "-F", res, (char *)NULL);
+	execl(cfg->encoder, "foo2xqx", "-F", res, pap, (char *)NULL);
 	_exit(127);
 }
 
@@ -330,10 +331,11 @@ static pid_t spawn_frame(const pjpipe_cfg_t *cfg, int end, int out_fd)
 	if (pid != 0) {
 		return pid;
 	}
-	char res[32];
+	char res[32], pap[16];
 	res_arg(res, sizeof(res), cfg->res);
+	snprintf(pap, sizeof(pap), "-p%d", cfg->paper_code);
 	child_fds(-1, out_fd);
-	execl(cfg->encoder, "foo2xqx", "-K", end ? "end" : "begin", res,
+	execl(cfg->encoder, "foo2xqx", "-K", end ? "end" : "begin", res, pap,
 	      (char *)NULL);
 	_exit(127);
 }
@@ -603,9 +605,10 @@ static void *splitter_main(void *arg)
 			(void)!read(barrier[0], &c, 1);   /* released by the parent */
 			close(barrier[0]);
 			child_fds(page_fd, frag);
-			char res[32];
+			char res[32], pap[16];
 			res_arg(res, sizeof(res), pp->cfg->res);
-			execl(pp->cfg->encoder, "foo2xqx", "-F", res, (char *)NULL);
+			snprintf(pap, sizeof(pap), "-p%d", pp->cfg->paper_code);
+			execl(pp->cfg->encoder, "foo2xqx", "-F", res, pap, (char *)NULL);
 			_exit(127);
 		}
 		if (pid < 0) {

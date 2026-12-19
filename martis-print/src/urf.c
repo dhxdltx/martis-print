@@ -364,8 +364,10 @@ int urf_to_pbm(int in, int out, int want_dpi)
 
 		pages++;
 		if (pages == 1) {
-			syslog(LOG_INFO, "urf: %ux%u, %ubpp, colour space %u, "
-			       "%u dpi", width, height, bpp, cs, dpi);
+			syslog(LOG_INFO, "urf: %ux%u (%.1fx%.1f mm), %ubpp, "
+			       "colour space %u, %u dpi", width, height,
+			       width * 25.4 / dpi, height * 25.4 / dpi,
+			       bpp, cs, dpi);
 		}
 		if (pages >= URF_MAX_PAGES) {
 			syslog(LOG_WARNING, "urf: stopping after %d pages", pages);

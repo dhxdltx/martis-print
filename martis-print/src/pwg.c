@@ -419,8 +419,10 @@ int pwg_to_pbm(int in, int out, int want_dpi)
 
 		pages++;
 		if (pages == 1) {
-			syslog(LOG_INFO, "pwg: %ux%u at %ux%u dpi, %ubpc/%ubpp "
-			       "colour space %u, %s", width, height, xres, yres,
+			syslog(LOG_INFO, "pwg: %ux%u at %ux%u dpi (%.1fx%.1f mm), "
+			       "%ubpc/%ubpp colour space %u, %s",
+			       width, height, xres, yres,
+			       width * 25.4 / xres, height * 25.4 / yres,
 			       bpc, bpp, cs,
 			       kind == K1 ? "black_1" :
 			       kind == GRAY8 ? "gray_8" : "srgb_24");
