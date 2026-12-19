@@ -193,10 +193,13 @@ opkg install airsane printscan sane-backend-hpljm1005
    Microsoft IPP 类驱动发 `image/pwg-raster`（Mopria / IPP Everywhere 的强制栅格格式），
    macOS / iOS 的 AirPrint 发 `image/urf`（Apple Raster）。两者都由服务端就地解码成多页
    PBM，再交给打印机编码器：
-   - **PWG**：`RaS2` 头 1796 B、1bpp/8bpp、PackBits 或无压缩、多页；
+   - **PWG Raster**（PWG 5102.4）：`RaS2` 只在文件头出现一次，每页是 1796 B 大端页头
+     （固定偏移，没有 version/压缩方式字段）+ 行数据；行永远是"修正 PackBits"—— 每组行
+     一个 repeat 字节，游程按每像素字节数计，`0x80` 表示本行剩余全白（后面不带像素）。
+     支持 `black_1`(1bpp) / `sgray_8` / `srgb_8`，多页；
    - **URF**：`UNIRAST` 头 + 32 B 页头（自带 dpi）、**反转 PackBits**（小值重复、大值拷贝）、
-     游程按**像素**而非字节计数、每行一个 repeat 字节；支持 8/24/32bpp，8bpp 灰度与
-     24bpp sRGB 都走 8×8 Bayer 抖动降到 1bpp。
+     游程按**像素**计数、每行一个 repeat 字节，`0x80` 同样表示本行剩余全白；只收
+     `W8`(8bpp 灰度) 与 `SRGB24`(24bpp sRGB)，8×8 Bayer 抖动降到 1bpp。
 
    XPS 包（`application/vnd.ms-xpsdocument`）不做解码 —— 要 MuPDF（strip 后 38 MB）或
    libgxps + 5 个额外依赖，都不适合小 flash；收到会回 `0x040a` 并保存样本，不会把二进制

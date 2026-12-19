@@ -22,19 +22,26 @@
  *                            then runs, counted in PIXELS, until `width` is
  *                            covered:
  *                              c <  128  repeat the next pixel c+1 times
- *                              c == 128  fill the rest of the row with the
- *                                        next pixel
+ *                              c == 128  end of row: the rest of the line is
+ *                                        white; no pixel follows
  *                              c >  128  copy the next 257-c pixels literally
  *
  * Two details cost real time to find, and both look like a corrupt file when
  * you get them wrong:
  *
- *   - The run encoding is PackBits *inverted* relative to PWG/CUPS: small
+ *   - The run encoding is PackBits *inverted* relative to CUPS' writer: small
  *     control bytes repeat, large ones copy. Decoding with the PWG rule yields
  *     one plausible row and then drifts, because every run is off by a factor.
  *   - Runs count pixels, not bytes, and every row carries its own repeat byte.
  *     A blank stretch is therefore one control byte plus one run, which is how
  *     a 33 MB page compresses to a few hundred KB.
+ *
+ * 0x80 (end of row) is the one code CUPS' reader tells apart only by what the
+ * producer does: it fills the rest of the line with white and does NOT consume
+ * a pixel byte. Reading a pixel after it (as the first cut here did) shifts
+ * the stream by two bytes at the first blank tail and every row after that is
+ * garbage. Trailers that encode white tails as a repeated white pixel hide
+ * the bug; Apple's own rasteriser emits 0x80.
  *
  * Output is 1bpp monochrome PBM -- the same shape pwg_to_pbm() produces, so it
  * goes through the encoder stage that already exists (foo2xqx and friends)
@@ -159,7 +166,7 @@ static const unsigned char bayer8[8][8] = {
 };
 
 /* One decoded row (px bytes per pixel) -> one 1bpp row, MSB first.
- * `px` is 1 for 8bpp gray, 3 for 24bpp sRGB, 4 for 32bpp (alpha dropped). */
+ * `px` is 1 for 8bpp gray, 3 for 24bpp sRGB. */
 static void row_to_bits(const unsigned char *row, unsigned char *bits,
                         uint32_t w, unsigned px, uint32_t y)
 {
@@ -208,14 +215,9 @@ static int urf_line(struct src *s, unsigned char *row, uint32_t w, unsigned px)
 				i += px;
 			}
 		} else if (c == 128) {
-			/* fill the rest of the row, then stop */
-			if (src_read(s, pixel, px) < 0) {
-				return -1;
-			}
-			while (i + px <= len) {
-				memcpy(row + i, pixel, px);
-				i += px;
-			}
+			/* End of row: the rest of the line stays white.
+			 * No pixel follows -- 0x80 is a marker, not a run. */
+			memset(row + i, 0xff, len - i);
 			return 0;
 		} else {
 			/* copy 257-c pixels literally */
@@ -266,9 +268,23 @@ int urf_to_pbm(int in, int out, int want_dpi)
 		uint32_t height = be32(ph + 16);
 		uint32_t dpi    = be32(ph + 20);
 
-		if (bpp != 8 && bpp != 24 && bpp != 32) {
-			syslog(LOG_WARNING, "urf: %u bits per pixel not supported"
-			       " (8/24/32 only)", bpp);
+		/* ph[1] is CUPS' rawcspace index: 0 sGray, 1 sRGB, 2 CIELab,
+		 * 3 AdobeRGB, 4 W, 5 RGB, 6 CMYK. Only the depth/space pairs
+		 * this server advertises (urf-supported SRGB24 / W8) are
+		 * decoded; 32bpp is CMYK/RGBW, not an RGBA variant, and
+		 * dithering its first three bytes would print garbage. */
+		if (bpp == 8 && (cs == 0 || cs == 4)) {
+			/* grayscale */
+		} else if (bpp == 24 && (cs == 1 || cs == 3 || cs == 5)) {
+			/* colour */
+		} else if (bpp == 32) {
+			syslog(LOG_WARNING, "urf: 32 bits per pixel (colour "
+			       "space %u) is CMYK/RGBW, not supported", cs);
+			goto fail;
+		} else {
+			syslog(LOG_WARNING, "urf: %u bits per pixel in colour "
+			       "space %u not supported (W8 / SRGB24 only)",
+			       bpp, cs);
 			goto fail;
 		}
 		if (width == 0 || height == 0 || width > 40000 || height > 40000) {
@@ -325,8 +341,6 @@ int urf_to_pbm(int in, int out, int want_dpi)
 				       "%u of page %d", y, pages + 1);
 				goto fail;
 			}
-			row_to_bits(row, bits, width, px, y);
-
 			/* One sampled row stands for rep+1 identical rows.
 			 * Clamp: a repeat byte must never push us past the
 			 * page, or the PBM header and the data disagree. */
@@ -334,7 +348,10 @@ int urf_to_pbm(int in, int out, int want_dpi)
 			if (y + n > height) {
 				n = height - y;
 			}
-			while (n--) {
+			/* Dither at each row's own y (Bayer phase follows the
+			 * row index), same as pwg.c. */
+			for (unsigned k = 0; k < n; k++) {
+				row_to_bits(row, bits, width, px, y + k);
 				if (put_all(out, bits, out_row) < 0) {
 					goto fail;
 				}

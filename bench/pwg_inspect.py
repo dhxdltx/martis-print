@@ -4,22 +4,33 @@
     python bench/pwg_inspect.py /tmp/martis-bad.pwg
 
 Prints the first bytes as hex and as text, decodes the standard 1796-byte
-header the way pwg.c does, and reports whether the file is really PWG Raster
-or something that merely starts with the sync word (clients do exist that
-write a "signature" instead of a header -- the string "PwgRaster" at offset 4
-is the tell).
+PWG page header (PWG 5102.4 Table 1, big-endian) the way pwg.c does, and
+reports whether the file is really PWG Raster or something else.
 """
 
 import struct
 import sys
 
 SYNC = b"RaS2"
-URF = b"UNIRAST"
+UF = b"UNIRAST"
 HDR = 1796
+
+# Byte offsets in the fixed 1796-byte page header (big-endian u32).
+OFF = {
+    "hwres_x": 276, "hwres_y": 280,
+    "width": 372, "height": 376,
+    "bits_per_color": 384, "bits_per_pixel": 388, "bytes_per_line": 392,
+    "color_order": 396, "color_space": 400, "num_colors": 420,
+}
 
 
 def u32(buf, off):
-    return struct.unpack_from("<I", buf, off)[0]
+    return struct.unpack_from(">I", buf, off)[0]
+
+
+def cstr(buf, off, n=64):
+    s = buf[off:off + n].split(b"\0", 1)[0]
+    return s.decode("ascii", "replace")
 
 
 def show(blob):
@@ -28,7 +39,7 @@ def show(blob):
     txt = "".join(chr(c) if 32 <= c < 127 else "." for c in blob[:32])
     print("as text   %s" % txt)
 
-    if blob.startswith(URF):
+    if blob.startswith(UF):
         print("verdict   Apple URF (UNIRAST), not PWG Raster")
         return
 
@@ -36,44 +47,42 @@ def show(blob):
         print("verdict   no RaS2 sync word at offset 0")
         return
 
-    if len(blob) < HDR:
-        print("verdict   shorter than one page header")
+    if len(blob) < 4 + HDR:
+        print("verdict   shorter than sync + one page header")
         return
 
-    ver = u32(blob, 4)
-    hlen = u32(blob, 8)
-    height = u32(blob, 12)
-    width = u32(blob, 16)
-    bpc = u32(blob, 20)
-    cs = u32(blob, 24)
-    comp = u32(blob, 36)
-    print("ver       %d %s" % (ver, "" if ver == 2 else "<- not 2, not a header"))
-    print("hdr size  %d %s" % (hlen, "" if hlen >= HDR else "<- too small"))
-    print("geometry  %dx%d" % (width, height))
-    print("bpc/cs    %d / %d   compression %d" % (bpc, cs, comp))
+    h = blob[4:4 + HDR]
+    cls = cstr(h, 0)
+    w = u32(h, OFF["width"])
+    ht = u32(h, OFF["height"])
+    bpc = u32(h, OFF["bits_per_color"])
+    bpp = u32(h, OFF["bits_per_pixel"])
+    bpl = u32(h, OFF["bytes_per_line"])
+    order = u32(h, OFF["color_order"])
+    cs = u32(h, OFF["color_space"])
+    nc = u32(h, OFF["num_colors"])
+    rx = u32(h, OFF["hwres_x"])
+    ry = u32(h, OFF["hwres_y"])
+    want_bpl = (w * bpp + 7) // 8
+    print("mediaclass %r" % cls)
+    print("geometry  %dx%d @ %dx%d dpi" % (w, ht, rx, ry))
+    print("depth     bpc=%d bpp=%d bytes/line=%d (expected %d), "
+          "order=%d cs=%d colors=%d" % (bpc, bpp, bpl, want_bpl, order, cs,
+                                        nc))
 
-    if ver == 2 and hlen >= HDR and 0 < width <= 40000 and 0 < height <= 40000:
-        print("verdict   looks like a real PWG Raster header")
-        print("data      %d bytes of page data after the header"
-              % (len(blob) - hlen))
-        return
-
-    # Not a header: is the signature + a real header further in?
-    print("verdict   NOT a standard page header at offset 0")
-    for off in range(4, min(len(blob), 65536) - 4):
-        if blob[off:off + 4] != SYNC:
-            continue
-        if len(blob) < off + HDR:
-            continue
-        ver2 = u32(blob, off + 4)
-        hlen2 = u32(blob, off + 8)
-        w2 = u32(blob, off + 16)
-        h2 = u32(blob, off + 12)
-        if ver2 == 2 and HDR <= hlen2 <= 4096 and 0 < w2 <= 40000 and 0 < h2 <= 40000:
-            print("found     a valid header at offset %d: %dx%d, hlen %d"
-                  % (off, w2, h2, hlen2))
-            return
-    print("found     no valid page header in the first 64 KiB")
+    ok = (0 < w <= 40000 and 0 < ht <= 40000 and bpc > 0 and bpp > 0
+          and bpl == want_bpl and order == 0)
+    if ok:
+        print("verdict   looks like a real PWG Raster header "
+              "(row data from offset %d)" % (4 + HDR))
+    else:
+        print("verdict   NOT a valid PWG Raster page header")
+        # Old, wrong layout: little-endian version@4, len@8, ... -- say so.
+        if len(blob) >= 44:
+            ver = struct.unpack_from("<I", blob, 4)[0]
+            if ver == 2:
+                print("          (has a little-endian 'version 2' at offset 4:"
+                      " a PWG header that is not big-endian)")
 
 
 def main():

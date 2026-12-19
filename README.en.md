@@ -244,12 +244,17 @@ Ghostscript is 11.11 MB.
    `image/pwg-raster` (the raster format Mopria / IPP Everywhere mandate);
    macOS and iOS over AirPrint send `image/urf` (Apple Raster). Both are decoded
    into multi-page PBM and handed to the same encoder stage:
-   - **PWG**: `RaS2` header (1796 B), 1bpp/8bpp, PackBits or uncompressed, multi-page.
+   - **PWG Raster** (PWG 5102.4): `RaS2` appears once at the start of the file;
+     each page is a fixed 1796-byte big-endian header (fixed offsets, no
+     version/compression field) plus rows in the "modified PackBits" encoding —
+     a repeat byte per row group, runs counted in bytes-per-pixel units, and
+     `0x80` meaning "rest of the line is white" with no pixel after it.
+     `black_1` (1bpp), `sgray_8` and `srgb_8` supported, multi-page.
    - **URF**: `UNIRAST` header plus a 32-byte page header that carries its own
      dpi; **inverted PackBits** (small control bytes repeat, large ones copy),
-     runs counted in **pixels** rather than bytes, and a per-row repeat byte.
-     8/24/32bpp accepted; 8bpp grey and 24bpp sRGB are dithered to 1bpp with an
-     8x8 Bayer matrix.
+     runs counted in **pixels** rather than bytes, and a per-row repeat byte;
+     `0x80` likewise ends the line white. Only `W8` (8bpp grey) and `SRGB24`
+     (24bpp sRGB) are accepted, dithered to 1bpp with an 8x8 Bayer matrix.
 
    XPS packages (`application/vnd.ms-xpsdocument`) are not decoded: that needs
    MuPDF (38 MB stripped) or libgxps plus five extra packages, neither of which

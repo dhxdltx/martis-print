@@ -14,9 +14,35 @@
  * 38 MB, libgxps drags in glib + cairo + fontconfig. Neither belongs on a
  * 128 MB router.
  *
- * Scope: the colour spaces Windows actually emits for a monochrome device
- * (1bpp / 8bpp Black, 8bpp sRGB), no compression and PackBits. JPEG-coded
- * rows are rejected with a clear log line rather than printed as garbage.
+ * Format, from PWG 5102.4 (all multi-byte fields big-endian, section 4.1):
+ *
+ *   file    u32 0x52615332 "RaS2" -- ONCE, at the start of the file only
+ *   page    a fixed 1796-byte header, then the compressed rows
+ *   rows    per row group: u8 repeat (this row appears repeat+1 times),
+ *           then runs counted in bytes-per-pixel units (1 for 1bpp/8bpp,
+ *           3 for 24bpp) until BytesPerLine is covered:
+ *             0..127    repeat the next unit c+1 times
+ *             129..255  copy 257-c units literally
+ *             128       fill the rest of the row with white and stop
+ *                       (0x00 for Black, 0xff for gray/sRGB)
+ *
+ * Header fields used (PWG 5102.4 Table 1; offsets in bytes):
+ *   0    MediaClass CString[64]   ("PwgRaster" for PWG Raster)
+ *   276  HWResolution x 2 (dpi)
+ *   372  Width          376 Height
+ *   384  BitsPerColor   388 BitsPerPixel   392 BytesPerLine
+ *   396  ColorOrder     400 ColorSpace     420 NumColors
+ *
+ * The wrong way to read this file is to assume version/header-length fields
+ * at offset 4/8 and a sync word in front of every page. That is what the
+ * first cut of this decoder did (and what its generator wrote, so the two
+ * agreed with each other and with no real client): every real Windows/Chrome
+ * page failed as "bad header" before the first row.
+ *
+ * Scope: the monochrome/colour spaces a Windows or Mopria client emits for
+ * the types this server advertises -- black_1 (Black, 1bpp), sgray_8
+ * (sGray, 8bpp) and srgb_8 (sRGB, 24bpp); chunky order only. CMYK, 16-bit
+ * and planar rows are rejected with a clear log line.
  */
 
 #include "pwg.h"
@@ -31,18 +57,32 @@
 
 #define PWG_HEADER_SIZE  1796u
 #define PWG_MAX_PAGES    500
+#define PWG_MAX_DIM      40000u
+#define PWG_MAX_BPL      65536u
 #define PWG_BUF          16384
 
-/* Colour space ids, PWG 5102.4 table 2. */
-#define PWG_CS_BLACK     0
-#define PWG_CS_SRGB      1
-#define PWG_CS_ADOBERGB  3
-#define PWG_CS_CMYK      6
+/* Offsets into the fixed 1796-byte page header (PWG 5102.4 Table 1). */
+#define OFF_HWRES_X   276u
+#define OFF_HWRES_Y   280u
+#define OFF_WIDTH     372u
+#define OFF_HEIGHT    376u
+#define OFF_BPC       384u
+#define OFF_BPP       388u
+#define OFF_BPL       392u
+#define OFF_ORDER     396u
+#define OFF_CSPACE    400u
+#define OFF_NUMCOLORS 420u
 
-/* Compression ids, same table. */
-#define PWG_COMP_NONE     0
-#define PWG_COMP_PACKBITS 1
-#define PWG_COMP_JPEG     2
+/* ColorSpaceEnum is the CUPS cups_cspace_t set (PWG 5102.4 Table 3). */
+#define CS_W          0u
+#define CS_RGB        1u
+#define CS_K          3u
+#define CS_CMYK       6u
+#define CS_SW         18u
+#define CS_SRGB       19u
+#define CS_ADOBERGB   20u
+
+#define ORDER_CHUNKED 0u
 
 struct src {
 	int fd;
@@ -66,6 +106,7 @@ static int src_fill(struct src *s)
 	return 0;
 }
 
+/* Read exactly n bytes; -1 on EOF before n. */
 static int src_read(struct src *s, void *dst, size_t n)
 {
 	unsigned char *d = dst;
@@ -83,6 +124,24 @@ static int src_read(struct src *s, void *dst, size_t n)
 	return 0;
 }
 
+/* Read up to n bytes; returns how many were available (0 = clean EOF). */
+static size_t src_avail(struct src *s, void *dst, size_t n)
+{
+	unsigned char *d = dst;
+	size_t got = 0;
+	while (got < n) {
+		if (s->pos >= s->n && src_fill(s) < 0) {
+			break;
+		}
+		size_t avail = s->n - s->pos;
+		size_t take = (n - got) < avail ? (n - got) : avail;
+		memcpy(d + got, s->b + s->pos, take);
+		s->pos += take;
+		got += take;
+	}
+	return got;
+}
+
 static int src_byte(struct src *s)
 {
 	if (s->pos >= s->n && src_fill(s) < 0) {
@@ -91,45 +150,10 @@ static int src_byte(struct src *s)
 	return s->b[s->pos++];
 }
 
-/* PackBits, one row at a time. PWG Raster rows carry no length prefix: the
- * decoder knows how many bytes a row must expand to and stops there, which
- * is also why this cannot be a one-shot buffer decompressor. */
-static int src_packbits(struct src *s, unsigned char *dst, size_t need)
+static uint32_t be32(const unsigned char *p)
 {
-	size_t i = 0;
-	while (i < need) {
-		int c = src_byte(s);
-		if (c < 0) {
-			return -1;
-		}
-		if (c < 128) {                  /* copy the next c+1 bytes */
-			int cnt = c + 1;
-			while (cnt-- > 0 && i < need) {
-				int v = src_byte(s);
-				if (v < 0) {
-					return -1;
-				}
-				dst[i++] = (unsigned char)v;
-			}
-		} else if (c > 128) {           /* repeat one byte 257-c times */
-			int cnt = 257 - c;
-			int v = src_byte(s);
-			if (v < 0) {
-				return -1;
-			}
-			while (cnt-- > 0 && i < need) {
-				dst[i++] = (unsigned char)v;
-			}
-		}
-		/* 128 is a no-op by definition */
-	}
-	return 0;
-}
-
-static uint32_t le32(const unsigned char *p)
-{
-	return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
-	       ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+	return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
+	       ((uint32_t)p[2] << 8) | (uint32_t)p[3];
 }
 
 static int put_all(int fd, const void *buf, size_t n)
@@ -148,7 +172,8 @@ static int put_all(int fd, const void *buf, size_t n)
 
 /* 8x8 Bayer matrix. A flat threshold turns photos into blobs; the printer
  * engine is bilevel anyway, so the dither costs nothing and keeps grey
- * shading legible. */
+ * shading legible. Kept identical to urf.c so the same page sent as PWG or
+ * URF comes out looking the same. */
 static const unsigned char bayer8[8][8] = {
 	{  0, 32,  8, 40,  2, 34, 10, 42 },
 	{ 48, 16, 56, 24, 50, 18, 58, 26 },
@@ -161,9 +186,9 @@ static const unsigned char bayer8[8][8] = {
 };
 
 /* One 8-bit row -> one 1bpp row, thresholded through the Bayer matrix.
- * `colors` is 1 (Black) or 3 (sRGB). */
+ * `colors` is 1 (gray) or 3 (RGB). */
 static void row_to_bits(const unsigned char *row, unsigned char *bits,
-                               uint32_t w, unsigned colors, uint32_t y)
+                        uint32_t w, unsigned colors, uint32_t y)
 {
 	memset(bits, 0, ((size_t)w + 7) / 8);
 	const unsigned char *bt = bayer8[y & 7];
@@ -182,99 +207,158 @@ static void row_to_bits(const unsigned char *row, unsigned char *bits,
 	}
 }
 
-int pwg_to_pbm(int in, int out)
+/* Decode one compressed row into `row` (bpl bytes). Runs are counted in
+ * `unit`-byte pixels, exactly as CUPS' "modified PackBits" reader does.
+ * `fill` is what run byte 128 fills the rest of the row with (0x00 for
+ * Black, 0xff for gray/sRGB). A run that would overrun the row is clamped;
+ * the writer is not supposed to emit one and the stream stays in step
+ * because a repeat run carries only its one pixel and a literal run is
+ * clamped to what is left. */
+static int pwg_row(struct src *s, unsigned char *row, size_t bpl,
+                   unsigned unit, unsigned char fill)
+{
+	size_t i = 0;
+	unsigned char px[8];
+
+	if (unit == 0 || unit > sizeof(px)) {
+		return -1;
+	}
+	while (i < bpl) {
+		int c = src_byte(s);
+		if (c < 0) {
+			return -1;
+		}
+		if (c == 128) {
+			/* Fill the rest of the row, no pixel follows. */
+			memset(row + i, fill, bpl - i);
+			return 0;
+		} else if (c & 128) {
+			/* Copy 257-c literal units. */
+			size_t want = (size_t)(257 - c) * unit;
+			if (want > bpl - i) {
+				want = bpl - i;
+			}
+			if (src_read(s, row + i, want) < 0) {
+				return -1;
+			}
+			i += want;
+		} else {
+			/* Repeat the next unit c+1 times. */
+			unsigned cnt = (unsigned)c + 1;
+			if (src_read(s, px, unit) < 0) {
+				return -1;
+			}
+			while (cnt-- > 0 && i + unit <= bpl) {
+				memcpy(row + i, px, unit);
+				i += unit;
+			}
+		}
+	}
+	return 0;
+}
+
+int pwg_to_pbm(int in, int out, int want_dpi)
 {
 	struct src s = { .fd = in, .pos = 0, .n = 0, .eof = 0 };
 	unsigned char hdr[PWG_HEADER_SIZE];
+	unsigned char sync[4];
 	unsigned char *row = NULL;
 	unsigned char *bits = NULL;
-	size_t rowcap = 0;
+	size_t rowcap = 0, bitscap = 0;
 	int pages = 0;
 
+	if (src_read(&s, sync, 4) < 0 || memcmp(sync, "RaS2", 4) != 0) {
+		syslog(LOG_WARNING, "pwg: missing RaS2 sync word at start");
+		return -1;
+	}
+
 	for (;;) {
-		int c = src_byte(&s);
-		if (c < 0) {
+		size_t got = src_avail(&s, hdr, PWG_HEADER_SIZE);
+		if (got == 0) {
 			break;                          /* clean end of job */
 		}
-		unsigned char sync[4] = { (unsigned char)c, 0, 0, 0 };
-		if (src_read(&s, sync + 1, 3) < 0 ||
-		    memcmp(sync, "RaS2", 4) != 0) {
-			syslog(LOG_WARNING, "pwg: bad sync word "
-			       "%02x %02x %02x %02x", sync[0], sync[1], sync[2],
-			       sync[3]);
-			goto fail;
-		}
-		memcpy(hdr, sync, 4);
-		if (src_read(&s, hdr + 4, PWG_HEADER_SIZE - 4) < 0) {
-			syslog(LOG_WARNING, "pwg: truncated page header");
+		if (got < PWG_HEADER_SIZE) {
+			syslog(LOG_WARNING, "pwg: truncated page header "
+			       "(%zu of %u bytes)", got, PWG_HEADER_SIZE);
 			goto fail;
 		}
 
-		uint32_t ver    = le32(hdr + 4);
-		uint32_t hlen   = le32(hdr + 8);
-		uint32_t height = le32(hdr + 12);
-		uint32_t width  = le32(hdr + 16);
-		uint32_t bpc    = le32(hdr + 20);
-		uint32_t cs     = le32(hdr + 24);
-		uint32_t comp   = le32(hdr + 36);
+		uint32_t xres   = be32(hdr + OFF_HWRES_X);
+		uint32_t yres   = be32(hdr + OFF_HWRES_Y);
+		uint32_t width  = be32(hdr + OFF_WIDTH);
+		uint32_t height = be32(hdr + OFF_HEIGHT);
+		uint32_t bpc    = be32(hdr + OFF_BPC);
+		uint32_t bpp    = be32(hdr + OFF_BPP);
+		uint32_t bpl    = be32(hdr + OFF_BPL);
+		uint32_t order  = be32(hdr + OFF_ORDER);
+		uint32_t cs     = be32(hdr + OFF_CSPACE);
+		uint32_t ncol   = be32(hdr + OFF_NUMCOLORS);
 
-		if (ver != 2 || hlen < PWG_HEADER_SIZE || width == 0 ||
-		    height == 0 || width > 40000 || height > 40000) {
-			syslog(LOG_WARNING, "pwg: bad header ver=%u hlen=%u "
-			       "%ux%u", ver, hlen, width, height);
+		if (width == 0 || height == 0 || width > PWG_MAX_DIM ||
+		    height > PWG_MAX_DIM) {
+			syslog(LOG_WARNING, "pwg: bad page size %ux%u at %ux%u dpi",
+			       width, height, xres, yres);
 			goto fail;
 		}
-		if (hlen > PWG_HEADER_SIZE) {
-			unsigned char junk[256];
-			size_t extra = hlen - PWG_HEADER_SIZE;
-			while (extra) {
-				size_t take = extra > sizeof(junk)
-				              ? sizeof(junk) : extra;
-				if (src_read(&s, junk, take) < 0) {
-					goto fail;
-				}
-				extra -= take;
-			}
-		}
-
-		unsigned colors = cs == PWG_CS_BLACK ? 1
-		                : (cs == PWG_CS_SRGB || cs == PWG_CS_ADOBERGB) ? 3
-		                : cs == PWG_CS_CMYK ? 4 : 0;
-		if (!colors) {
-			syslog(LOG_WARNING, "pwg: colour space %u not supported",
-			       cs);
+		/* Refuse before writing any pixels: the encoder stage is fixed
+		 * at one grid and a page rasterised at another rate would come
+		 * out at the wrong size (half a sheet at 300 dpi). */
+		if (want_dpi > 0 && (xres != (uint32_t)want_dpi ||
+		                     yres != (uint32_t)want_dpi)) {
+			syslog(LOG_WARNING, "pwg: page is %ux%u dpi but this "
+			       "device encodes %d dpi -- refused", xres, yres,
+			       want_dpi);
 			goto fail;
 		}
-		if (bpc != 1 && bpc != 8) {
-			syslog(LOG_WARNING, "pwg: %u bits per colour not "
-			       "supported", bpc);
+		if (order != ORDER_CHUNKED) {
+			syslog(LOG_WARNING, "pwg: colour order %u not supported "
+			       "(chunky only)", order);
 			goto fail;
 		}
-		if (comp != PWG_COMP_NONE && comp != PWG_COMP_PACKBITS) {
-			syslog(LOG_WARNING, "pwg: compression %u not supported "
-			       "(only none/PackBits)", comp);
-			goto fail;
-		}
-		if (colors == 4) {
-			syslog(LOG_WARNING, "pwg: CMYK raster not supported");
+		if (bpc == 0 || bpp == 0 || bpl == 0 || bpl > PWG_MAX_BPL ||
+		    bpl != (((size_t)width * bpp + 7) / 8)) {
+			syslog(LOG_WARNING, "pwg: inconsistent geometry "
+			       "%ux%u, %u bpp, bytes/line %u (expected %zu)",
+			       width, height, bpp, bpl,
+			       ((size_t)width * bpp + 7) / 8);
 			goto fail;
 		}
 
-		size_t in_row = ((size_t)width * bpc * colors + 7) / 8;
+		enum { K1, GRAY8, RGB24 } kind;
+		if (cs == CS_K && bpc == 1 && bpp == 1 && ncol == 1) {
+			kind = K1;
+		} else if ((cs == CS_SW || cs == CS_W) && bpc == 8 &&
+		           bpp == 8) {
+			kind = GRAY8;
+		} else if ((cs == CS_SRGB || cs == CS_ADOBERGB || cs == CS_RGB) &&
+		           bpc == 8 && bpp == 24) {
+			kind = RGB24;
+		} else {
+			syslog(LOG_WARNING, "pwg: colour space %u, %u bpc, "
+			       "%u bpp, %u colour(s) not supported",
+			       cs, bpc, bpp, ncol);
+			goto fail;
+		}
+
+		unsigned unit = (bpp + 7) / 8;          /* bytes per unit */
 		size_t out_row = ((size_t)width + 7) / 8;
-		if (in_row > rowcap) {
-			unsigned char *nr = realloc(row, in_row);
+
+		if (bpl > rowcap) {
+			unsigned char *nr = realloc(row, bpl);
 			if (!nr) {
 				goto fail;
 			}
 			row = nr;
-			rowcap = in_row;
+			rowcap = bpl;
 		}
-		unsigned char *nb = realloc(bits, out_row);
-		if (!nb) {
-			goto fail;
+		if (out_row > bitscap) {
+			unsigned char *nb = realloc(bits, out_row);
+			if (!nb) {
+				goto fail;
+			}
+			bits = nb;
+			bitscap = out_row;
 		}
-		bits = nb;
 
 		char hd[64];
 		int hn = snprintf(hd, sizeof(hd), "P4\n%u %u\n", width, height);
@@ -282,38 +366,64 @@ int pwg_to_pbm(int in, int out)
 			goto fail;
 		}
 
-		for (uint32_t y = 0; y < height; y++) {
-			if (comp == PWG_COMP_PACKBITS) {
-				if (src_packbits(&s, row, in_row) < 0) {
-					syslog(LOG_WARNING, "pwg: truncated "
-					       "row %u of page %d", y, pages + 1);
-					goto fail;
-				}
-			} else if (src_read(&s, row, in_row) < 0) {
-				syslog(LOG_WARNING, "pwg: truncated row %u of "
-				       "page %d", y, pages + 1);
+		uint32_t y = 0;
+		while (y < height) {
+			int rep = src_byte(&s);
+			if (rep < 0) {
+				syslog(LOG_WARNING, "pwg: truncated at row %u "
+				       "of page %d", y, pages + 1);
+				goto fail;
+			}
+			if (pwg_row(&s, row, bpl, unit,
+			            kind == K1 ? 0x00 : 0xff) < 0) {
+				syslog(LOG_WARNING, "pwg: truncated run in row "
+				       "%u of page %d", y, pages + 1);
 				goto fail;
 			}
 
-			if (bpc == 1 && colors == 1) {
-				/* Same bit order as PBM: a straight copy. */
-				memcpy(bits, row, out_row);
-			} else if (bpc == 8) {
-				row_to_bits(row, bits, width, colors, y);
-			} else {
-				syslog(LOG_WARNING, "pwg: %ubpp %u-colour raster "
-				       "not supported", bpc, colors);
-				goto fail;
+			/* One sampled row stands for rep+1 identical rows.
+			 * Clamp: a repeat byte must never push us past the
+			 * page, or the PBM header and the data disagree. */
+			unsigned n = (unsigned)rep + 1;
+			if (n > height - y) {
+				n = height - y;
 			}
-			if (put_all(out, bits, out_row) < 0) {
-				goto fail;
+			if (kind == K1) {
+				/* 1bpp Black: MSB-first, 1 = black -- the PBM
+				 * bit order already. Straight copy. */
+				memcpy(bits, row, out_row);
+				while (n--) {
+					if (put_all(out, bits, out_row) < 0) {
+						goto fail;
+					}
+				}
+			} else {
+				/* Dither each row at its own y: the Bayer
+				 * phase follows the row index, so blindly
+				 * repeating one dithered row would stripe a
+				 * grey page wherever the producer collapsed
+				 * identical source rows behind a repeat. */
+				for (unsigned k = 0; k < n; k++) {
+					row_to_bits(row, bits, width,
+					            kind == GRAY8 ? 1 : 3, y + k);
+					if (put_all(out, bits, out_row) < 0) {
+						goto fail;
+					}
+				}
+			}
+			y += (unsigned)rep + 1;
+			if (y > height) {
+				y = height;
 			}
 		}
 
 		pages++;
 		if (pages == 1) {
-			syslog(LOG_INFO, "pwg: %ux%u, %ubpp, %u colour(s), "
-			       "compression %u", width, height, bpc, colors, comp);
+			syslog(LOG_INFO, "pwg: %ux%u at %ux%u dpi, %ubpc/%ubpp "
+			       "colour space %u, %s", width, height, xres, yres,
+			       bpc, bpp, cs,
+			       kind == K1 ? "black_1" :
+			       kind == GRAY8 ? "gray_8" : "srgb_24");
 		}
 		if (pages >= PWG_MAX_PAGES) {
 			syslog(LOG_WARNING, "pwg: stopping after %d pages", pages);

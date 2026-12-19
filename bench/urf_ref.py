@@ -15,7 +15,8 @@ Format, all big-endian:
     page data           per row: u8 repeat (row appears repeat+1 times)
                         then runs counted in PIXELS:
                           c <  128  repeat the next pixel c+1 times
-                          c == 128  fill the rest of the row with the next pixel
+                          c == 128  end of row: rest of the line is white,
+                                    no pixel follows
                           c >  128  copy the next 257-c pixels literally
 
 Usage:
@@ -86,14 +87,21 @@ def decode(data, expect_dpi=0, strict=True):
         cs = ph[1]
         w, h, dpi = struct.unpack_from(">III", ph, 12)
 
-        if bpp not in (8, 24, 32):
-            raise ValueError("unsupported bpp %d" % bpp)
+        # ph[1] is CUPS' rawcspace index: 0 SW, 1 sRGB, 3 AdobeRGB, 4 W,
+        # 5 RGB, 6 CMYK. Only W8 / SRGB24 as advertised are decoded.
+        if bpp == 8 and cs in (0, 4):
+            px = 1
+        elif bpp == 24 and cs in (1, 3, 5):
+            px = 3
+        else:
+            raise ValueError("unsupported bpp %d / colour space %d"
+                             % (bpp, cs))
         if not (0 < w <= 40000 and 0 < h <= 40000):
             raise ValueError("bad page size %dx%d" % (w, h))
         if expect_dpi and dpi != expect_dpi:
             raise ValueError("dpi %d != expected %d" % (dpi, expect_dpi))
 
-        px = bpp // 8
+        white = b"\xff" * px
         out += b"P4\n%d %d\n" % (w, h)
 
         y = 0
@@ -120,13 +128,8 @@ def decode(data, expect_dpi=0, strict=True):
                     pos += px
                     row.extend([pix] * (c + 1))
                 elif c == 128:
-                    if pos + px > len(data):
-                        truncated = True
-                        break
-                    pix = data[pos:pos + px]
-                    pos += px
-                    while len(row) < w:
-                        row.append(pix)
+                    # End of row: rest is white; NO pixel follows.
+                    row.extend([white] * (w - len(row)))
                 else:
                     n = 257 - c
                     if pos + n * px > len(data):
@@ -138,11 +141,11 @@ def decode(data, expect_dpi=0, strict=True):
             if truncated:
                 break
             row = row[:w]
-            bits = row_to_bits(row, px, y)
             n = rep + 1
             if y + n > h:
                 n = h - y
-            out += bits * n
+            for k in range(n):
+                out += row_to_bits(row, px, y + k)
             y += rep + 1
 
         pages += 1

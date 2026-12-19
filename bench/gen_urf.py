@@ -27,7 +27,12 @@ from urf_ref import row_to_bits
 
 
 def make_row(y, w, h, px, page):
-    """A page with a frame, horizontal rules, a solid block and large blanks."""
+    """A page with a frame, horizontal rules, a solid block and large blanks.
+
+    Interior rows finish on white on purpose: a white tail is what makes the
+    encoder emit the 0x80 end-of-row marker, and that marker (no pixel after
+    it, rest of the line white) is the one control code a decoder can get
+    wrong while still looking plausible for a row or two."""
     black = b"\x00" * px
     white = b"\xff" * px
 
@@ -38,7 +43,7 @@ def make_row(y, w, h, px, page):
 
     row = []
     for x in range(w):
-        if x < 8 or x >= w - 8:           # vertical frame
+        if x < 8:                         # left frame only; right end is white
             row.append(black)
         elif (x // 40) % 2 == 0 and (h // 3) < y < (h // 2):
             row.append(black)             # bar block in the middle third
@@ -48,14 +53,21 @@ def make_row(y, w, h, px, page):
 
 
 def encode_line(row, px):
-    """One row -> runs. Uniform rows use the fill form (control byte 128)."""
-    if row.count(row[0]) == len(row):
-        return bytes([128]) + row[0]
+    """One row -> runs; a white tail becomes the 0x80 end-of-row marker
+    (no pixel follows it -- the decoder fills the rest with white)."""
+    white = b"\xff" * px
+    n = len(row)
+    tail_white = [False] * (n + 1)
+    tail_white[n] = True
+    for k in range(n - 1, -1, -1):
+        tail_white[k] = tail_white[k + 1] and row[k] == white
 
     out = bytearray()
-    n = len(row)
     i = 0
     while i < n:
+        if tail_white[i]:
+            out.append(128)
+            break
         j = i + 1
         while j < n and row[j] == row[i] and (j - i) < 128:
             j += 1
@@ -75,9 +87,13 @@ def encode_line(row, px):
                 break
             i += 1
         cnt = i - start
-        out.append(257 - cnt)             # c > 128: copy 257-c pixels
-        for t in range(start, i):
-            out += row[t]
+        if cnt == 1:
+            out.append(0)                 # single pixel: repeat x1
+            out += row[start]
+        else:
+            out.append(257 - cnt)         # c > 128: copy 257-c pixels
+            for t in range(start, i):
+                out += row[t]
     return out
 
 

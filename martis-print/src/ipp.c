@@ -1155,10 +1155,12 @@ static int submit_doc(int fd, off_t off, size_t doclen, const char *mime)
 			       "installed)", what, pj_pdl());
 			return ST_DOC_FORMAT;
 		}
-		/* PWG page headers carry no dpi, so the client states it in the
-		 * printer-resolution job attribute. A URF header has one of its
-		 * own and urf_to_pbm() checks that itself. Either way a mismatch
-		 * would put the page on paper at the wrong size. */
+		/* Both page headers carry their own rate -- PWG Raster in
+		 * HWResolution, URF in its dpi field -- and each decoder
+		 * refuses a mismatch itself. This check additionally honours
+		 * the printer-resolution job attribute when the client states
+		 * one. A page rasterised at another rate would otherwise come
+		 * out on paper at the wrong size. */
 		int rx = ip.job_res_x > 0 ? ip.job_res_x : ip.dpi_x;
 		int ry = ip.job_res_y > 0 ? ip.job_res_y : ip.dpi_y;
 		if (!is_urf && (rx != ip.dpi_x || ry != ip.dpi_y)) {
@@ -1178,7 +1180,7 @@ static int submit_doc(int fd, off_t off, size_t doclen, const char *mime)
 			return ST_INTERNAL_ERROR;
 		}
 		int pages = is_urf ? urf_to_pbm(fd, pfd, ip.dpi_x)
-		                   : pwg_to_pbm(fd, pfd);
+		                   : pwg_to_pbm(fd, pfd, ip.dpi_x);
 		if (pages <= 0) {
 			/* Keep a copy: a log line alone cannot say what the
 			 * client actually sent, and the spool file is unlinked

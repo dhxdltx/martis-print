@@ -12,10 +12,16 @@
  * the existing host-based encoder stage already consumes.
  */
 
-/* Decode `in` (positioned at the first page) into PBM on `out`.
+/* Decode `in` (positioned at the "RaS2" sync word) into PBM on `out`.
+ *
+ * `want_dpi` is the rate the encoder stage will encode at; each page header
+ * carries its own HWResolution, so a page rasterised at another rate is
+ * refused *before* any pixels are written (a 300 dpi page encoded at 600
+ * would print at half size). Pass 0 to skip the check.
+ *
  * Returns the number of pages written, or -1 when the stream is not PWG
- * Raster this build can handle (unknown colour space, JPEG rows, ...).
+ * Raster this build can handle (unknown colour space, truncation, ...).
  * Failures are already logged; the caller only has to answer the client. */
-int pwg_to_pbm(int in, int out);
+int pwg_to_pbm(int in, int out, int want_dpi);
 
 #endif /* PWG_H */
