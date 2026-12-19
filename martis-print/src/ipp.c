@@ -735,11 +735,16 @@ static void add_printer_attrs(struct obuf *b)
 	 * it: the client gets "job accepted" and no paper ever comes out. So the
 	 * list is derived from those two answers, not from the config flag.
 	 *
-	 * application/octet-stream is deliberately absent from the renderable
-	 * list: saying "any binary is fine" made Windows push its intermediate
-	 * XPS/PWG stream down the raw path into an XQX engine. It appears only
-	 * when there is nothing else (pure passthrough targets), where it is the
-	 * honest answer.
+	 * application/octet-stream is listed last in every non-empty list: per
+	 * IPP it means "the Printer determines the format from the data", and
+	 * fmt_from() does exactly that by magic (%PDF, %!, JPEG, RaS2,
+	 * UNIRAST, P4/P5, OPC/ZIP). A blob nothing recognises is NOT handed to
+	 * the printer -- that was the old failure (Windows pushing an
+	 * intermediate XPS stream down the raw path into an XQX engine); it is
+	 * refused and saved for inspection instead. Only print.mode=raw still
+	 * treats unknown bytes as printer-native. It stays out of
+	 * document-format-default (first entry) so a format-blind client keeps
+	 * getting PDF / PWG Raster rather than being asked to guess.
 	 *
 	 * image/urf is emitted from the same branch as image/pwg-raster: both
 	 * are bitmaps the client already drew, both need only the encoder. */
@@ -748,7 +753,7 @@ static void add_printer_attrs(struct obuf *b)
 	 * guard in submit_doc), so advertising raster there would only invite
 	 * jobs that have to be refused. */
 	int can_raster = pj_encode_enabled() && !pj_type_colour_only();
-	const char *fmts[8];
+	const char *fmts[9];
 	int nfmt = 0;
 
 	if (can_render) {
@@ -776,6 +781,12 @@ static void add_printer_attrs(struct obuf *b)
 			fmts[nfmt++] = "application/vnd.hp-pcl";
 			fmts[nfmt++] = "application/x-qxq";
 		}
+	} else {
+		/* "Printer determines the format" -- clients that only know this
+		 * token (and those that send a PWG/URF/PDF stream without naming
+		 * it) get through the magic sniffer. Unknown bytes are refused,
+		 * never passed through (see submit_doc). */
+		fmts[nfmt++] = "application/octet-stream";
 	}
 	for (int i = 0; i < nfmt; i++) {
 		a_str(b, 0x49, i == 0 ? "document-format-supported" : NULL,
@@ -1108,6 +1119,23 @@ static int submit_doc(int fd, off_t off, size_t doclen, const char *mime)
 	}
 
 	const char *fmt = fmt_from(mime, magic, mlen);
+
+	/* The client named no format we know (usually application/octet-stream
+	 * with a payload no magic matched). Handing unknown bytes to the
+	 * printer is how an XPS/PWG intermediate stream used to come out as a
+	 * garbled page and an engine error: keep a copy for inspection and
+	 * answer document-format-error. Only print.mode=raw -- where the
+	 * printer itself speaks whatever arrives -- still passes them through. */
+	if (strcmp(fmt, "raw") == 0 && strcmp(pj_mode(), "raw") != 0) {
+		char bad[64];
+		snprintf(bad, sizeof(bad), "/tmp/martis-unknown.bin");
+		size_t saved = save_sample(fd, off, doclen, bad);
+		syslog(LOG_WARNING, "IPP: unrecognised document of %zu bytes (mime "
+		       "\"%s\", first bytes %02x %02x %02x %02x); saved %zu bytes "
+		       "to %s", doclen, mime && *mime ? mime : "?",
+		       magic[0], magic[1], magic[2], magic[3], saved, bad);
+		return ST_DOC_FORMAT;
+	}
 
 	/* A colour-only engine (Color LaserJet 1600 class: pdl_tab.color == 1)
 	 * needs 8 bpc CMYK without a header, exactly what bitcmyk produces on
