@@ -148,6 +148,9 @@
 opkg update
 opkg install martis-print luci-app-martis-print luci-i18n-martis-print-zh-cn
 
+# PDF / PS / JPEG 渲染需要 Ghostscript；只用 PWG/URF 免驱栅格可跳过
+opkg install printserver-gs
+
 # 需要扫描时再装（按扫描仪型号选后端）
 opkg install airsane printscan sane-backend-hpljm1005
 

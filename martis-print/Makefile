@@ -37,7 +37,14 @@ define Package/martis-print
   # made "PCL works without any driver package" impossible to express. The
   # daemon probes for the encoder at job time and refuses a host-based job
   # with an actionable message ("install printserver-foo2") instead.
-  DEPENDS:=+libusb-1.0 +kmod-usb-printer +printserver-gs +avahi-daemon
+  # NOTE on printserver-gs (2026-12-19): NOT a dependency any more either.
+  # The PWG Raster / Apple URF paths decode and encode in the daemon without
+  # Ghostscript (and print.mode=raw never touched it), so a device that only
+  # serves driverless rasters runs without the 11 MB gs package. The daemon
+  # probes /usr/bin/gs at start (pj.gs_ok) and simply stops advertising PDF /
+  # PostScript / JPEG; a job that still needs rendering is refused with an
+  # actionable message ("missing Ghostscript ... reinstall printserver-gs").
+  DEPENDS:=+libusb-1.0 +kmod-usb-printer +avahi-daemon
   # NOTE: the optional SNMP consumables backend (backend_snmp.c) needs the
   # net-snmp library when PACKAGE_martis-print_WITH_SNMP is enabled. It is NOT
   # declared as a hard dependency because the default build (WITH_SNMP=0) does
@@ -56,9 +63,11 @@ define Package/martis-print/description
   Martis Print -- print & scan server for legacy USB printers.
   Provides
     - a raw 9100 (HP JetDirect / "socket") print service that streams jobs to
-      /dev/usb/lpN: PDF/PostScript are rendered by the bundled Ghostscript into
-      the language the attached printer speaks, and printer-native streams are
-      passed through untouched;
+      /dev/usb/lpN: PDF/PostScript are rendered by Ghostscript (optional
+      printserver-gs package) into the language the attached printer speaks,
+      and printer-native streams are passed through untouched. PWG Raster
+      (image/pwg-raster) and Apple URF (image/urf) are decoded in-process and
+      need no Ghostscript;
     - an eSCL (AirScan) scan server via AirSane;
     - a pluggable consumables (toner / ink) status abstraction layer.
   Standard languages (PCL5, PCL5c, PCL5e, PCL6/PCL XL, PostScript) work with

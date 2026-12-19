@@ -1435,7 +1435,7 @@ static void start_job(void)
 	    access(pj.gs, X_OK) != 0) {
 		char tmp[256];
 		snprintf(tmp, sizeof(tmp),
-		         "缺少 Ghostscript（%s），无法把 %s 转换成 %s；请重装 martis-print 包",
+		         "缺少 Ghostscript（%s），无法把 %s 转换成 %s；请安装 printserver-gs 包",
 		         pj.gs, fmt, pj.pdl);
 		set_error_raw(tmp);
 		close(cfd);

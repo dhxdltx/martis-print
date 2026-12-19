@@ -192,6 +192,9 @@ Details that bite in practice:
 opkg update
 opkg install martis-print luci-app-martis-print luci-i18n-martis-print-zh-cn
 
+# Ghostscript for PDF / PS / JPEG rendering; skip it for PWG/URF-only use
+opkg install printserver-gs
+
 # scanning, only if you need it (pick the backend for your scanner)
 opkg install airsane printscan sane-backend-hpljm1005
 
