@@ -647,7 +647,7 @@ w.description = translate("Only xqx (host-based/GDI) types have an encoding stag
 -- ---------------------------------------------------------------------------
 -- Raw 9100 print service (switch + port only; shared settings are above)
 -- ---------------------------------------------------------------------------
-r = m:section(TypedSection, "print", translate("Print service (port 9100)"))
+r = m:section(TypedSection, "print", translate("Legacy Print Service (Port 9100)"))
 r.anonymous = true
 
 pe = r:option(Flag, "enabled", translate("Enable the raw 9100 print service"))

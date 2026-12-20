@@ -469,8 +469,8 @@ msgstr "请确认打印机已通过 USB 接入路由器，并等待状态刷新�
 msgid "Port"
 msgstr "端口"
 
-msgid "Print service (port 9100)"
-msgstr "打印服务（9100 端口）"
+msgid "Legacy Print Service (Port 9100)"
+msgstr "传统打印服务"
 
 msgid "Printer Server Status"
 msgstr "martisprint · 状态"
