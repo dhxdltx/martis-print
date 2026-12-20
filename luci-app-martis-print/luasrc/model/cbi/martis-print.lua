@@ -687,6 +687,17 @@ iuuid.optional = true
 iuuid:depends("enabled", "1")
 iuuid.description = translate("Leave empty to derive a stable UUID from the LAN MAC address, so clients keep recognising the same printer after a reboot.")
 
+iau = i:option(Flag, "accept_unknown", translate("Accept unknown binary documents (pass through to printer)"))
+iau.default = "0"
+iau:depends("enabled", "1")
+iau.description = translate("Off by default. An IPP document whose format matches neither its MIME type " ..
+	"nor its first bytes is normally refused with document-format-error and saved to " ..
+	"/tmp/martis-unknown.bin. With this on, such bytes are sent to the printer unchanged, so a legacy " ..
+	"client that can only use IPP can deliver the printer's native stream (for example HP QXQ from an " ..
+	"old Windows XP driver). This turns the IPP port into a second raw 9100 port for arbitrary binary " ..
+	"data; enable it only for a known client in a special environment. No effect in 'host rendering' " ..
+	"(print.mode=xqx).")
+
 -- ---------------------------------------------------------------------------
 -- Defaults for the test scan
 -- ---------------------------------------------------------------------------

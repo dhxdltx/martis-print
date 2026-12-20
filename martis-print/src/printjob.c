@@ -203,6 +203,9 @@ static struct {
 	int  pdl_idx;
 	int  color;                     /* 1 = render for a colour engine */
 	int  render;                    /* 1 = gs 重渲染, 0 = 数据直通 */
+	int  accept_unknown;            /* 1 = IPP passes unrecognised bytes
+	                                 * straight to the printer (off by
+	                                 * default, see ipp.accept_unknown) */
 	int  gs_ok;                     /* 1 = Ghostscript 可执行（init 时探测） */
 	char res[24];
 	char paper[16];
@@ -1761,6 +1764,7 @@ int pj_init(const pj_config_t *cfg)
 	pj.margin_x = (cfg->margin_x > 0 && cfg->margin_x < 100) ? cfg->margin_x : 0;
 	pj.margin_y = (cfg->margin_y > 0 && cfg->margin_y < 100) ? cfg->margin_y : 0;
 	pj.render = cfg->render ? 1 : 0;
+	pj.accept_unknown = cfg->accept_unknown ? 1 : 0;
 	/* "Render enabled" is not the same as "can render": the interpreter has
 	 * to exist. Probed once -- a gs that appears mid-run comes with a package
 	 * install, which restarts this daemon anyway. */
@@ -2085,6 +2089,8 @@ const char *pj_pdl(void) { return pj.pdl; }
 const char *pj_paper(void) { return pj.paper; }
 
 const char *pj_mode(void) { return pj.mode; }
+
+int pj_accept_unknown(void) { return pj.accept_unknown; }
 
 /* Resolution the pipeline really renders at (after the pdl clamp). */
 const char *pj_res(void) { return pj.res; }

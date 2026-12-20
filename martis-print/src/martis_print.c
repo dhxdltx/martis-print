@@ -519,7 +519,7 @@ static void usage(const char *p)
 	        "Usage: %s [-o status_file] [-i interval] [-H snmp_host] [-f]\n"
 	        "          [-p port] [-D device] [-m mode] [-y type] [-c color]\n"
 	        "          [-R 0|1] [-r res] [-P paper] [-x encoder] [-G gs] [-B 0|1]\n"
-	        "          [-T workers] [-I ipp_port] [-n name] [-M model]\n"
+	        "          [-T workers] [-A 0|1] [-I ipp_port] [-n name] [-M model]\n"
 	        "          [-U uuid] [-l location]\n"
 	        "  -o  path to JSON status file (default /var/run/martis-print/status.json)\n"
 	        "  -i  polling interval seconds (default 15)\n"
@@ -573,6 +573,10 @@ static void usage(const char *p)
 	        "  -c  colour engine: auto (from the type and the device ID) | 1 | 0\n"
 	        "      (default auto). Host-based printers take bitcmyk when colour.\n"
 	        "  -R  1 = render PS/PDF with Ghostscript, 0 = byte passthrough (default 1)\n"
+	        "  -A  1 = accept unrecognised IPP documents and pass them to the printer\n"
+	        "      unchanged; 0 = reject them with document-format-error (default 0).\n"
+	        "      Special environments only: turns the IPP port into a second raw\n"
+	        "      9100 port for arbitrary binary data. No effect when -m xqx.\n"
 	        "  -B  1 = rebind usblp automatically after a scan, 0 = off (default 1)\n"
 	        "  -r  raster resolution for rendering (default 600x600)\n"
 	        "  -P  paper name passed to gs/encoder (default A4)\n"
@@ -628,6 +632,7 @@ int main(int argc, char **argv)
 		.color    = -1,
 		.color_hint = -1,
 		.render   = 1,
+		.accept_unknown = 0,
 		.res      = "600x600",
 		.paper    = "A4",
 		.encoder  = NULL,
@@ -639,7 +644,7 @@ int main(int argc, char **argv)
 		.margin_y = 0,
 	};
 
-	while ((opt = getopt(argc, argv, "o:i:H:fp:D:m:y:c:R:r:P:x:Y:G:I:n:M:U:l:B:T:E:L:K:h")) != -1) {
+	while ((opt = getopt(argc, argv, "o:i:H:fp:D:m:y:c:R:r:P:x:Y:G:I:n:M:U:l:B:T:E:L:K:A:h")) != -1) {
 		switch (opt) {
 		case 'o': status_file = optarg; break;
 		case 'i': interval = atoi(optarg); break;
@@ -657,6 +662,7 @@ int main(int argc, char **argv)
 			}
 			break;
 		case 'R': pjcfg.render = atoi(optarg) ? 1 : 0; break;
+		case 'A': pjcfg.accept_unknown = atoi(optarg) ? 1 : 0; break;
 		case 'r': pjcfg.res = optarg; break;
 		case 'P': pjcfg.paper = optarg; break;
 		case 'x': pjcfg.encoder = optarg; break;
@@ -770,6 +776,10 @@ int main(int argc, char **argv)
 		syslog(LOG_INFO, "printer type %s, render %s at %s, %d page encoder(s)",
 		       pj_pdl(), pj_render_enabled() ? "on" : "off", pj_res(),
 		       pj_worker_count());
+		if (pj_accept_unknown()) {
+			syslog(LOG_NOTICE, "IPP accepts unknown documents and passes "
+			       "them straight to the printer (ipp.accept_unknown=1)");
+		}
 		if (pj_spl_ppd()[0]) {
 			syslog(LOG_INFO, "SPL model description %s", pj_spl_ppd());
 		}

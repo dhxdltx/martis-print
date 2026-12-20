@@ -748,8 +748,11 @@ static void add_printer_attrs(struct obuf *b)
 	 * UNIRAST, P4/P5, OPC/ZIP). A blob nothing recognises is NOT handed to
 	 * the printer -- that was the old failure (Windows pushing an
 	 * intermediate XPS stream down the raw path into an XQX engine); it is
-	 * refused and saved for inspection instead. Only print.mode=raw still
-	 * treats unknown bytes as printer-native. It stays out of
+	 * refused and saved for inspection instead. Two opt-ins still pass
+	 * unknown bytes through: print.mode=raw (the whole data path is raw)
+	 * and ipp.accept_unknown=1 (off by default; for special environments
+	 * where a client can only speak IPP and emits a native stream such as
+	 * HP QXQ). It stays out of
 	 * document-format-default (first entry) so a format-blind client keeps
 	 * getting PDF / PWG Raster rather than being asked to guess.
 	 *
@@ -791,8 +794,8 @@ static void add_printer_attrs(struct obuf *b)
 	} else {
 		/* "Printer determines the format" -- clients that only know this
 		 * token (and those that send a PWG/URF/PDF stream without naming
-		 * it) get through the magic sniffer. Unknown bytes are refused,
-		 * never passed through (see submit_doc). */
+		 * it) get through the magic sniffer. Unknown bytes are refused
+		 * unless print.mode=raw or ipp.accept_unknown=1 (see submit_doc). */
 		fmts[nfmt++] = "application/octet-stream";
 	}
 	for (int i = 0; i < nfmt; i++) {
@@ -1186,17 +1189,35 @@ static int submit_doc(int fd, off_t off, size_t doclen, const char *mime)
 	 * with a payload no magic matched). Handing unknown bytes to the
 	 * printer is how an XPS/PWG intermediate stream used to come out as a
 	 * garbled page and an engine error: keep a copy for inspection and
-	 * answer document-format-error. Only print.mode=raw -- where the
-	 * printer itself speaks whatever arrives -- still passes them through. */
+	 * answer document-format-error. Only two opt-ins still pass them
+	 * through: print.mode=raw, where the printer itself speaks whatever
+	 * arrives, and ipp.accept_unknown=1 (off by default) for a special
+	 * environment such as a legacy client that can only use IPP and sends
+	 * the printer's native stream -- HP's Windows XP driver emitting QXQ
+	 * is the motivating case. That flag is ignored in mode xqx: xqx feeds
+	 * every job to Ghostscript, which is meaningless for unknown bytes. */
 	if (strcmp(fmt, "raw") == 0 && strcmp(pj_mode(), "raw") != 0) {
-		char bad[64];
-		snprintf(bad, sizeof(bad), "/tmp/martis-unknown.bin");
-		size_t saved = save_sample(fd, off, doclen, bad);
-		syslog(LOG_WARNING, "IPP: unrecognised document of %zu bytes (mime "
-		       "\"%s\", first bytes %02x %02x %02x %02x); saved %zu bytes "
-		       "to %s", doclen, mime && *mime ? mime : "?",
-		       magic[0], magic[1], magic[2], magic[3], saved, bad);
-		return ST_DOC_FORMAT;
+		if (pj_accept_unknown() && strcmp(pj_mode(), "xqx") != 0) {
+			syslog(LOG_WARNING, "IPP: unrecognised document of %zu bytes "
+			       "(mime \"%s\", first bytes %02x %02x %02x %02x) "
+			       "passed straight to the printer "
+			       "(ipp.accept_unknown=1)", doclen,
+			       mime && *mime ? mime : "?",
+			       magic[0], magic[1], magic[2], magic[3]);
+		} else {
+			char bad[64];
+			snprintf(bad, sizeof(bad), "/tmp/martis-unknown.bin");
+			size_t saved = save_sample(fd, off, doclen, bad);
+			syslog(LOG_WARNING, "IPP: unrecognised document of %zu bytes "
+			       "(mime \"%s\", first bytes %02x %02x %02x %02x); "
+			       "saved %zu bytes to %s%s", doclen,
+			       mime && *mime ? mime : "?",
+			       magic[0], magic[1], magic[2], magic[3], saved, bad,
+			       pj_accept_unknown()
+			       ? " (ipp.accept_unknown has no effect in print.mode=xqx)"
+			       : "");
+			return ST_DOC_FORMAT;
+		}
 	}
 
 	/* A colour-only engine (Color LaserJet 1600 class: pdl_tab.color == 1)

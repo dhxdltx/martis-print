@@ -29,8 +29,10 @@
 
 - **输入格式**：PDF、PostScript、JPEG，以及免驱栅格 **PWG Raster**（`image/pwg-raster`，
   PWG 5102.4，Windows IPP 类驱动 / Mopria）与 **Apple URF**（`image/urf`，macOS / iOS
-  AirPrint）；`application/octet-stream` 按魔数自动识别。PWG / URF 由服务端解码成 PBM
-  直接交给编码器，**完全不经过 Ghostscript**（细则见「已知限制」第 7 条）。
+  AirPrint）；`application/octet-stream` 按魔数自动识别。认不出的字节默认回
+  `0x040a` 并保存 `/tmp/martis-unknown.bin`；只有 `print.mode=raw` 或
+  `ipp.accept_unknown=1`（默认关，特殊环境用，原样直通打印机）才放行。PWG / URF
+  由服务端解码成 PBM 直接交给编码器，**完全不经过 Ghostscript**（细则见「已知限制」第 7 条）。
 - **29 种打印机类型**。`print.type` 描述的是“**这台打印机听得懂什么**”，而不是客户端发什么；
   客户端始终发 PDF / PS，转换由服务器完成。
   - **主机型 20 种**：打印机本身没有页面语言，主机负责光栅化再封进厂商私有流 ——
@@ -184,6 +186,7 @@ opkg install airsane printscan sane-backend-hpljm1005
 | `ipp.name` | `Martis Print` | AirPrint / Mopria 打印对话框里显示的名字 |
 | `ipp.model` | `HP LaserJet M1005` | 广播给客户端的机型，换机器时请改 |
 | `ipp.uuid` | 空 | 留空则按 LAN MAC 派生固定 UUID |
+| `ipp.accept_unknown` | `0` | 接受无法识别格式的 IPP 文档并原样直通打印机；仅特殊环境开启（如只能走 IPP 的老驱动发 HP QXQ），`print.mode=xqx` 时无效 |
 | `main.usb_guard` | `1` | 扫描后自动把 usblp 重新绑回去，**别关** |
 
 ## 已知限制

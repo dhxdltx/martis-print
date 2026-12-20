@@ -88,6 +88,10 @@ typedef struct {
 	int         render;   /* 1 = render PS/PDF through Ghostscript,
 	                       * 0 = pass every byte straight to the printer
 	                       *     (low-CPU mode for slow routers)          */
+	int         accept_unknown; /* 1 = let the IPP endpoint pass documents
+	                       * whose format nothing recognised straight to
+	                       * the printer (special environments; default 0).
+	                       * See ipp.accept_unknown in the config file.  */
 	const char *res;      /* resolution, e.g. 600x600                     */
 	const char *paper;    /* paper name, e.g. A4 / letter                 */
 	const char *encoder;  /* encoder binary override (test harness); when
@@ -169,6 +173,12 @@ const char *pj_pdl(void);
  * refuse a PWG Raster job when print.mode=raw would send the decoded bitmap
  * to the printer untouched. */
 const char *pj_mode(void);
+
+/* 1 when ipp.accept_unknown is enabled: the IPP endpoint hands documents it
+ * cannot identify to the printer unchanged instead of answering 0x040a.
+ * Off by default -- this is an escape hatch for a legacy client that can only
+ * speak IPP and emits the printer's native stream (e.g. HP QXQ). */
+int  pj_accept_unknown(void);
 
 /* Resolution the pipeline really renders at: the configured value, clamped to
  * what the printer language can carry (PCL5/ljet3 tops out at 300 dpi). */
