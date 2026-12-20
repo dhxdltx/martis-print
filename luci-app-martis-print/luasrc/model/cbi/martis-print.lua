@@ -692,11 +692,21 @@ iau.default = "0"
 iau:depends("enabled", "1")
 iau.description = translate("Off by default. An IPP document whose format matches neither its MIME type " ..
 	"nor its first bytes is normally refused with document-format-error and saved to " ..
-	"/tmp/martis-unknown.bin. With this on, such bytes are sent to the printer unchanged, so a legacy " ..
-	"client that can only use IPP can deliver the printer's native stream (for example HP QXQ from an " ..
-	"old Windows XP driver). This turns the IPP port into a second raw 9100 port for arbitrary binary " ..
-	"data; enable it only for a known client in a special environment. No effect in 'host rendering' " ..
-	"(print.mode=xqx).")
+	"/tmp/martis-unknown.bin. With this on, such bytes from a client listed in 'Allowed client IPs' " ..
+	"are sent to the printer unchanged, so a legacy client that can only use IPP can deliver the " ..
+	"printer's native stream (for example HP QXQ from an old Windows XP driver). This turns the IPP " ..
+	"port into a second raw 9100 port for arbitrary binary data; enable it only for known clients in " ..
+	"a special environment. No effect in 'host rendering' (print.mode=xqx).")
+
+iauip = i:option(Value, "accept_unknown_ips", translate("Allowed client IPs for unknown documents"))
+iauip.optional = true
+iauip:depends("enabled", "1")
+iauip:depends("accept_unknown", "1")
+iauip.description = translate("Comma- or space-separated IPv4 / IPv6 addresses or CIDR prefixes, " ..
+	"e.g. '192.168.1.50, 192.168.1.0/24'. Only clients from this list may have unrecognised " ..
+	"documents passed straight to the printer; every other client still gets document-format-error. " ..
+	"Empty means no client is allowed. This list does not restrict recognised formats or normal IPP " ..
+	"printing.")
 
 -- ---------------------------------------------------------------------------
 -- Defaults for the test scan

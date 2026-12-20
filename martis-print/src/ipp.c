@@ -185,6 +185,7 @@ static struct {
 	int       fd;
 	struct rd r;
 	time_t    last;
+	struct sockaddr_storage peer;   /* client address of this connection */
 } cslot[IPP_CONN_MAX];
 
 static int rd_fill(struct rd *r)
@@ -1162,7 +1163,197 @@ static size_t save_sample(int fd, off_t off, size_t len, const char *path)
 	return save_sample_cap(fd, off, len, path, IPP_SAMPLE_MAX);
 }
 
-static int submit_doc(int fd, off_t off, size_t doclen, const char *mime)
+/* ------------------------------------------------------------------ */
+/* ipp.accept_unknown_ips whitelist                                    */
+/* ------------------------------------------------------------------ */
+/* Only peers listed here may trigger the ipp.accept_unknown pass-through.
+ * Entries are IPv4/IPv6 addresses or CIDR prefixes, separated by commas or
+ * whitespace. A whitelist that is empty (or all invalid) allows nobody: the
+ * point of the option is to restrict a risky feature to known clients, so
+ * "not configured" must fail closed. */
+#define IPP_ALLOW_MAX 32
+
+struct ip_allow {
+	int  family;                /* AF_INET or AF_INET6 */
+	unsigned char addr[16];     /* network byte order, zero padded */
+	int  prefix;                /* 0..32 / 0..128 */
+};
+
+static struct ip_allow ip_allow[IPP_ALLOW_MAX];
+static int ip_allow_n;
+
+/* Parse one "addr" or "addr/prefix" token. Returns 0 on success. */
+static int ip_allow_parse(const char *s, size_t len, struct ip_allow *out)
+{
+	char buf[128];
+	char *slash;
+	long prefix = -1;
+
+	if (len == 0 || len >= sizeof(buf)) {
+		return -1;
+	}
+	memcpy(buf, s, len);
+	buf[len] = '\0';
+	slash = strchr(buf, '/');
+	if (slash) {
+		char *end = NULL;
+		*slash = '\0';
+		prefix = strtol(slash + 1, &end, 10);
+		if (!end || *end != '\0' || end == slash + 1 || prefix < 0) {
+			return -1;
+		}
+	}
+
+	struct in_addr a4;
+	if (inet_pton(AF_INET, buf, &a4) == 1) {
+		if (prefix < 0) {
+			prefix = 32;
+		}
+		if (prefix > 32) {
+			return -1;
+		}
+		memset(out, 0, sizeof(*out));
+		out->family = AF_INET;
+		memcpy(out->addr, &a4, 4);
+		out->prefix = (int)prefix;
+		return 0;
+	}
+
+	struct in6_addr a6;
+	if (inet_pton(AF_INET6, buf, &a6) == 1) {
+		if (prefix < 0) {
+			prefix = 128;
+		}
+		if (prefix > 128) {
+			return -1;
+		}
+		memset(out, 0, sizeof(*out));
+		out->family = AF_INET6;
+		memcpy(out->addr, &a6, 16);
+		out->prefix = (int)prefix;
+		return 0;
+	}
+	return -1;
+}
+
+/* Parse the configured list into ip_allow[]. Bad tokens are logged and
+ * skipped rather than taking the whole list down (one typo should not
+ * silently lock out every correctly listed client). */
+static void ip_allow_load(const char *list)
+{
+	ip_allow_n = 0;
+	if (!list) {
+		return;
+	}
+	const char *p = list;
+	while (*p) {
+		while (*p == ',' || *p == ' ' || *p == '\t' ||
+		       *p == '\r' || *p == '\n') {
+			p++;
+		}
+		if (!*p) {
+			break;
+		}
+		const char *start = p;
+		while (*p && *p != ',' && *p != ' ' && *p != '\t' &&
+		       *p != '\r' && *p != '\n') {
+			p++;
+		}
+		size_t len = (size_t)(p - start);
+		if (ip_allow_n >= IPP_ALLOW_MAX) {
+			syslog(LOG_WARNING, "IPP: accept_unknown_ips has more than "
+			       "%d entries; the rest are ignored", IPP_ALLOW_MAX);
+			break;
+		}
+		if (ip_allow_parse(start, len, &ip_allow[ip_allow_n]) == 0) {
+			ip_allow_n++;
+		} else {
+			syslog(LOG_WARNING, "IPP: accept_unknown_ips: invalid "
+			       "entry \"%.*s\" ignored", (int)len, start);
+		}
+	}
+	if (ip_allow_n > 0) {
+		syslog(LOG_INFO, "IPP: accept_unknown_ips whitelist has %d "
+		       "entry(ies)", ip_allow_n);
+	}
+}
+
+/* Does the peer address fall inside any whitelist entry? IPv4-mapped IPv6
+ * peers are matched against IPv4 entries too, so a dual-stack IPv6 listener
+ * behaves the same as the IPv4 one. */
+static int ip_allow_match(const struct sockaddr_storage *ss)
+{
+	unsigned char peer[16];
+	int family;
+
+	if (!ss) {
+		return 0;
+	}
+	if (ss->ss_family == AF_INET) {
+		const struct sockaddr_in *s = (const struct sockaddr_in *)ss;
+		memset(peer, 0, sizeof(peer));
+		memcpy(peer, &s->sin_addr, 4);
+		family = AF_INET;
+	} else if (ss->ss_family == AF_INET6) {
+		const struct sockaddr_in6 *s = (const struct sockaddr_in6 *)ss;
+		if (IN6_IS_ADDR_V4MAPPED(&s->sin6_addr)) {
+			memset(peer, 0, sizeof(peer));
+			memcpy(peer, &s->sin6_addr.s6_addr[12], 4);
+			family = AF_INET;
+		} else {
+			memcpy(peer, &s->sin6_addr, 16);
+			family = AF_INET6;
+		}
+	} else {
+		return 0;
+	}
+
+	for (int i = 0; i < ip_allow_n; i++) {
+		if (ip_allow[i].family != family) {
+			continue;
+		}
+		int bits = ip_allow[i].prefix;
+		int full = bits / 8;
+		int rem = bits % 8;
+		if (full && memcmp(peer, ip_allow[i].addr, (size_t)full) != 0) {
+			continue;
+		}
+		if (rem) {
+			unsigned char mask = (unsigned char)(0xff << (8 - rem));
+			if ((peer[full] & mask) !=
+			    (ip_allow[i].addr[full] & mask)) {
+				continue;
+			}
+		}
+		return 1;
+	}
+	return 0;
+}
+
+/* Numeric peer address for log lines ("?" if it cannot be formatted). */
+static void peer_str(const struct sockaddr_storage *ss, char *out, size_t cap)
+{
+	out[0] = '\0';
+	if (!ss) {
+		snprintf(out, cap, "?");
+		return;
+	}
+	if (ss->ss_family == AF_INET) {
+		const struct sockaddr_in *s = (const struct sockaddr_in *)ss;
+		if (inet_ntop(AF_INET, &s->sin_addr, out, (socklen_t)cap)) {
+			return;
+		}
+	} else if (ss->ss_family == AF_INET6) {
+		const struct sockaddr_in6 *s = (const struct sockaddr_in6 *)ss;
+		if (inet_ntop(AF_INET6, &s->sin6_addr, out, (socklen_t)cap)) {
+			return;
+		}
+	}
+	snprintf(out, cap, "?");
+}
+
+static int submit_doc(int fd, off_t off, size_t doclen, const char *mime,
+                      const struct sockaddr_storage *peer)
 {
 	unsigned char magic[8] = { 0 };
 	size_t mlen = 0;
@@ -1195,27 +1386,51 @@ static int submit_doc(int fd, off_t off, size_t doclen, const char *mime)
 	 * environment such as a legacy client that can only use IPP and sends
 	 * the printer's native stream -- HP's Windows XP driver emitting QXQ
 	 * is the motivating case. That flag is ignored in mode xqx: xqx feeds
-	 * every job to Ghostscript, which is meaningless for unknown bytes. */
+	 * every job to Ghostscript, which is meaningless for unknown bytes.
+	 * accept_unknown additionally requires the peer to be in
+	 * ipp.accept_unknown_ips; an empty list allows nobody (fail closed). */
 	if (strcmp(fmt, "raw") == 0 && strcmp(pj_mode(), "raw") != 0) {
-		if (pj_accept_unknown() && strcmp(pj_mode(), "xqx") != 0) {
+		int allow = 0;
+		const char *why = "";
+		char pstr[64] = "";
+
+		if (pj_accept_unknown()) {
+			peer_str(peer, pstr, sizeof(pstr));
+			if (strcmp(pj_mode(), "xqx") == 0) {
+				why = " (ipp.accept_unknown has no effect in "
+				      "print.mode=xqx)";
+			} else if (ip_allow_match(peer)) {
+				allow = 1;
+			} else if (ip_allow_n == 0) {
+				why = " (ipp.accept_unknown_ips is empty: no "
+				      "client is allowed)";
+			} else {
+				why = " (client IP is not in "
+				      "ipp.accept_unknown_ips)";
+			}
+		}
+
+		if (allow) {
 			syslog(LOG_WARNING, "IPP: unrecognised document of %zu bytes "
 			       "(mime \"%s\", first bytes %02x %02x %02x %02x) "
-			       "passed straight to the printer "
+			       "from %s passed straight to the printer "
 			       "(ipp.accept_unknown=1)", doclen,
 			       mime && *mime ? mime : "?",
-			       magic[0], magic[1], magic[2], magic[3]);
+			       magic[0], magic[1], magic[2], magic[3], pstr);
 		} else {
 			char bad[64];
+			char from[80] = "";
 			snprintf(bad, sizeof(bad), "/tmp/martis-unknown.bin");
 			size_t saved = save_sample(fd, off, doclen, bad);
+			if (pstr[0]) {
+				snprintf(from, sizeof(from), " from %s", pstr);
+			}
 			syslog(LOG_WARNING, "IPP: unrecognised document of %zu bytes "
-			       "(mime \"%s\", first bytes %02x %02x %02x %02x); "
+			       "(mime \"%s\", first bytes %02x %02x %02x %02x)%s; "
 			       "saved %zu bytes to %s%s", doclen,
 			       mime && *mime ? mime : "?",
-			       magic[0], magic[1], magic[2], magic[3], saved, bad,
-			       pj_accept_unknown()
-			       ? " (ipp.accept_unknown has no effect in print.mode=xqx)"
-			       : "");
+			       magic[0], magic[1], magic[2], magic[3],
+			       from, saved, bad, why);
 			return ST_DOC_FORMAT;
 		}
 	}
@@ -1417,7 +1632,8 @@ static void log_first_bytes(int fd)
  * which arrived after this request (pipelined, or the next one on a
  * persistent connection) are not thrown away.
  * Returns 1 when the connection may carry another request, 0 to close it. */
-static int handle_conn(int cfd, struct rd *r)
+static int handle_conn(int cfd, struct rd *r,
+                       const struct sockaddr_storage *peer)
 {
 	char head[IPP_HEAD_MAX];
 	char method[8] = { 0 }, path[160] = { 0 }, ver[16] = { 0 };
@@ -1576,7 +1792,8 @@ static int handle_conn(int cfd, struct rd *r)
 	case OP_PRINT_JOB:
 		ip.job_seq++;
 		{
-			int st = submit_doc(fd, (off_t)q.attr_end, doclen, q.docfmt);
+			int st = submit_doc(fd, (off_t)q.attr_end, doclen, q.docfmt,
+			                    peer);
 			if (st != ST_OK) {
 				free(buf);
 				close(fd);
@@ -1609,7 +1826,8 @@ static int handle_conn(int cfd, struct rd *r)
 			break;
 		}
 		{
-			int st = submit_doc(fd, (off_t)q.attr_end, doclen, q.docfmt);
+			int st = submit_doc(fd, (off_t)q.attr_end, doclen, q.docfmt,
+			                    peer);
 			if (st != ST_OK) {
 				free(buf);
 				close(fd);
@@ -1693,6 +1911,7 @@ int ipp_init(const ipp_config_t *cfg)
 	ip.dev_state = cfg->dev_state;
 	ip.started = time(NULL);
 	ip.job_seq = 0;
+	ip_allow_load(cfg->accept_unknown_ips);
 
 	if (cfg->res && *cfg->res) {
 		int x = 0, y = 0;
@@ -1796,13 +2015,15 @@ int ipp_poll(int timeout_ms)
 				cslot[slot].fd = cfd;
 				cslot[slot].r = (struct rd){ .fd = cfd, .pos = 0,
 				                             .n = 0 };
+				cslot[slot].peer = ss;
 				cslot[slot].last = time(NULL);
 				handled = 1;
 				continue;
 			}
 
 			int k = map[i];
-			if (!handle_conn(cslot[k].fd, &cslot[k].r) ||
+			if (!handle_conn(cslot[k].fd, &cslot[k].r,
+			                 &cslot[k].peer) ||
 			    !ip.keepalive) {
 				close(cslot[k].fd);
 				cslot[k].fd = -1;

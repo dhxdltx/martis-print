@@ -179,12 +179,15 @@ start_service() {
 	# 0x040a. Special environments only (e.g. a legacy client that can only
 	# speak IPP and emits the printer's native stream).
 	config_get_bool accept_unknown ipp accept_unknown 0
-	local ipp_port ipp_name ipp_model ipp_uuid ipp_loc
+	local ipp_port ipp_name ipp_model ipp_uuid ipp_loc ipp_accept_ips
 	config_get ipp_port  ipp port     631
 	config_get ipp_name  ipp name     "Martis Print"
 	config_get ipp_model ipp model    "HP LaserJet M1005"
 	config_get ipp_uuid  ipp uuid     ""
 	config_get ipp_loc   ipp location "OpenWrt"
+	# Comma/space separated IPv4/IPv6 addresses or CIDR prefixes allowed to
+	# use ipp.accept_unknown. Empty list = nobody allowed (fail closed).
+	config_get ipp_accept_ips ipp accept_unknown_ips ""
 	[ "$ipp_enabled" = "1" ] || ipp_port=0
 	[ -n "$ipp_uuid" ] || ipp_uuid=$(derive_uuid)
 
@@ -238,7 +241,7 @@ start_service() {
 		-x "$xenc" -G "$gs" -B "$usb_guard" -T "$workers" $splopt $ldevopt \
 		$margopt \
 		-I "$ipp_port" -n "$ipp_name" -M "$ipp_model" -U "$ipp_uuid" -l "$ipp_loc" \
-		-A "$accept_unknown"
+		-A "$accept_unknown" -W "$ipp_accept_ips"
 	procd_set_param respawn
 	procd_set_param stdout 1
 	procd_set_param stderr 1

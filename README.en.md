@@ -38,8 +38,9 @@ Tested Hardware:
   Mopria) and **Apple URF** (`image/urf` — macOS / iOS AirPrint);
   `application/octet-stream` is recognised by magic bytes. Bytes nothing
   recognises are refused with `0x040a` and saved to `/tmp/martis-unknown.bin`;
-  only `print.mode=raw` or `ipp.accept_unknown=1` (off by default, special
-  environments — passes them straight to the printer) let them through.
+  only `print.mode=raw`, or `ipp.accept_unknown=1` with the client listed in
+  `ipp.accept_unknown_ips` (off by default, special environments), passes
+  them straight to the printer.
   PWG / URF are decoded
   server-side to PBM and handed straight to the encoder stage **without
   Ghostscript** (details in Known limitations #7).
@@ -236,7 +237,8 @@ save those 11.11 MB.
 | `ipp.name` | `Martis Print` | Name shown in the AirPrint / Mopria print dialog |
 | `ipp.model` | `HP LaserJet M1005` | Model advertised to clients — change it when you swap printers |
 | `ipp.uuid` | empty | Empty derives a stable UUID from the LAN MAC |
-| `ipp.accept_unknown` | `0` | Accept IPP documents of an unrecognised format and pass them straight to the printer; special environments only (e.g. a legacy driver that can only use IPP and sends HP QXQ). No effect with `print.mode=xqx` |
+| `ipp.accept_unknown` | `0` | Accept IPP documents of an unrecognised format and pass them straight to the printer; special environments only (e.g. a legacy driver that can only use IPP and sends HP QXQ), and only for clients listed in `ipp.accept_unknown_ips`. No effect with `print.mode=xqx` |
+| `ipp.accept_unknown_ips` | empty | Whitelist for the above: comma- or space-separated IPv4/IPv6 addresses or CIDR (e.g. `192.168.1.50, 192.168.1.0/24`); empty allows nobody; does not affect normal IPP printing |
 | `main.usb_guard` | `1` | Re-binds usblp after a scan — **do not turn off** |
 
 ## Known limitations

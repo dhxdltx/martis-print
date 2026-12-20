@@ -18,7 +18,7 @@ PKG_NAME:=luci-app-martis-print
 # never changed and opkg refused the upgrade ("already installed"), which forced
 # --force-reinstall and once left an old status.htm on a device while the repo
 # said otherwise. The release therefore lives inside PKG_VERSION.
-PKG_VERSION:=1.0.0-5
+PKG_VERSION:=1.0.0-6
 PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=Martis <martis@example.com>

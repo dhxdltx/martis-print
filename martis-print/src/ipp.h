@@ -23,6 +23,12 @@ typedef struct {
 	const char *location;  /* human readable location (may be empty)       */
 	const char *res;       /* "600x600"                                    */
 	const char *paper;     /* "A4" / "letter" (informational)              */
+	/* Client whitelist for ipp.accept_unknown: comma/space separated IPv4 or
+	 * IPv6 addresses / CIDR prefixes. Only a peer on this list may have an
+	 * unrecognised document passed straight to the printer; empty means
+	 * nobody (the pass-through feature stays off). Unrelated to normal
+	 * IPP printing of recognised formats. */
+	const char *accept_unknown_ips;
 	/* Optional: current device fault, one of NULL / out_of_paper / offline /
 	 * error. Used to answer printer-state-reasons truthfully. */
 	const char *(*dev_state)(void);

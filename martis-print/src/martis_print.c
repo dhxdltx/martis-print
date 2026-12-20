@@ -520,7 +520,7 @@ static void usage(const char *p)
 	        "          [-p port] [-D device] [-m mode] [-y type] [-c color]\n"
 	        "          [-R 0|1] [-r res] [-P paper] [-x encoder] [-G gs] [-B 0|1]\n"
 	        "          [-T workers] [-A 0|1] [-I ipp_port] [-n name] [-M model]\n"
-	        "          [-U uuid] [-l location]\n"
+	        "          [-W \"ips\"] [-U uuid] [-l location]\n"
 	        "  -o  path to JSON status file (default /var/run/martis-print/status.json)\n"
 	        "  -i  polling interval seconds (default 15)\n"
 	        "  -H  SNMP host for chip-equipped printers (enables snmp backend)\n"
@@ -577,6 +577,10 @@ static void usage(const char *p)
 	        "      unchanged; 0 = reject them with document-format-error (default 0).\n"
 	        "      Special environments only: turns the IPP port into a second raw\n"
 	        "      9100 port for arbitrary binary data. No effect when -m xqx.\n"
+	        "  -W  client whitelist for -A 1: comma/space separated IPv4/IPv6 addresses\n"
+	        "      or CIDR prefixes (e.g. \"192.168.1.50,192.168.1.0/24\"). Only these\n"
+	        "      clients may have unknown documents passed through; empty allows\n"
+	        "      nobody. Recognised formats are not restricted by this list.\n"
 	        "  -B  1 = rebind usblp automatically after a scan, 0 = off (default 1)\n"
 	        "  -r  raster resolution for rendering (default 600x600)\n"
 	        "  -P  paper name passed to gs/encoder (default A4)\n"
@@ -620,6 +624,7 @@ int main(int argc, char **argv)
 	const char *ipp_model = "HP LaserJet M1005";
 	const char *ipp_uuid = "";
 	const char *ipp_loc = "OpenWrt";
+	const char *ipp_accept_ips = "";
 	const char *devid_path = "";
 	int usb_guard = 1;
 	int opt;
@@ -644,7 +649,7 @@ int main(int argc, char **argv)
 		.margin_y = 0,
 	};
 
-	while ((opt = getopt(argc, argv, "o:i:H:fp:D:m:y:c:R:r:P:x:Y:G:I:n:M:U:l:B:T:E:L:K:A:h")) != -1) {
+	while ((opt = getopt(argc, argv, "o:i:H:fp:D:m:y:c:R:r:P:x:Y:G:I:n:M:U:l:B:T:E:L:K:A:W:h")) != -1) {
 		switch (opt) {
 		case 'o': status_file = optarg; break;
 		case 'i': interval = atoi(optarg); break;
@@ -663,6 +668,7 @@ int main(int argc, char **argv)
 			break;
 		case 'R': pjcfg.render = atoi(optarg) ? 1 : 0; break;
 		case 'A': pjcfg.accept_unknown = atoi(optarg) ? 1 : 0; break;
+		case 'W': ipp_accept_ips = optarg; break;
 		case 'r': pjcfg.res = optarg; break;
 		case 'P': pjcfg.paper = optarg; break;
 		case 'x': pjcfg.encoder = optarg; break;
@@ -777,8 +783,13 @@ int main(int argc, char **argv)
 		       pj_pdl(), pj_render_enabled() ? "on" : "off", pj_res(),
 		       pj_worker_count());
 		if (pj_accept_unknown()) {
-			syslog(LOG_NOTICE, "IPP accepts unknown documents and passes "
-			       "them straight to the printer (ipp.accept_unknown=1)");
+			syslog(LOG_NOTICE, "IPP accepts unknown documents from "
+			       "whitelisted clients only and passes them straight "
+			       "to the printer (ipp.accept_unknown=1, "
+			       "accept_unknown_ips=\"%s\"%s)",
+			       ipp_accept_ips ? ipp_accept_ips : "",
+			       ipp_accept_ips && *ipp_accept_ips ? "" :
+			       " - empty means nobody");
 		}
 		if (pj_spl_ppd()[0]) {
 			syslog(LOG_INFO, "SPL model description %s", pj_spl_ppd());
@@ -805,6 +816,7 @@ int main(int argc, char **argv)
 		.location = ipp_loc,
 		.res      = pj_res(),       /* already clamped by the printer type */
 		.paper    = pjcfg.paper,
+		.accept_unknown_ips = ipp_accept_ips,
 		.dev_state = ps_lp_state,
 	};
 	if (ipp_port > 0 && ipp_init(&ippcfg) != 0) {
