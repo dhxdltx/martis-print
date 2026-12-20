@@ -33,23 +33,21 @@ ug.description = translate("SANE/eSCL scanning resets the USB device and detache
 	"re-binds usblp automatically, so scanning does not break printing.")
 
 -- ---------------------------------------------------------------------------
--- Raw 9100 print service
+-- Printer configuration (shared by raw 9100 and IPP/AirPrint)
+--
+-- Everything that describes the printer itself or how jobs are converted
+-- lives here, independent of which network service accepts the job.  The
+-- 9100 service section further down carries only its own switch + port;
+-- gating these fields on the 9100 switch used to hide the very settings the
+-- IPP endpoint depends on.
 -- ---------------------------------------------------------------------------
-p = m:section(TypedSection, "print", translate("Print service (port 9100)"))
+p = m:section(TypedSection, "print", translate("Printer configuration"))
 p.anonymous = true
-
-pe = p:option(Flag, "enabled", translate("Enable the raw 9100 print service"))
-pe.default = "1"
-
-pp = p:option(Value, "port", translate("Port"))
-pp.datatype = "port"
-pp.default = "9100"
-pp:depends("enabled", "1")
+p.description = translate("Printer device, language and rendering settings. They apply to every print service (raw 9100 and IPP/AirPrint) and stay visible even when one of the services is disabled.")
 
 pd = p:option(Value, "device", translate("Printer device node"))
 pd.default = "/dev/usb/lp0"
 pd.optional = true
-pd:depends("enabled", "1")
 
 pm = p:option(ListValue, "mode", translate("Processing mode"))
 pm:value("auto", translate("auto - decide per job (recommended)"))
@@ -60,7 +58,6 @@ pm:value("raw", translate("raw - pass the data through unchanged"))
 -- the HP XQX printer family (that is a printer *type*, listed below).
 pm:value("xqx", translate("host rendering - always convert before sending"))
 pm.default = "auto"
-pm:depends("enabled", "1")
 
 -- ---------------------------------------------------------------------------
 -- Printer type (the target language)
@@ -421,7 +418,6 @@ for _i, t in ipairs(PRINTER_TYPES) do
 	end
 end
 pt.default = "auto"
-pt:depends("enabled", "1")
 
 do
 	local desc = translate("This selects the language the printer itself understands; PDF/PostScript/images sent by clients are converted into it before being sent on. The 'host-based' entries are printers that carry no page language at all and must be rasterised and encoded on the host (the foo2zjs family); the 'standard' entries are languages Ghostscript writes directly. A wrong choice prints blank or garbled pages -- check the 'language / PDL' line in the printer manual, or use auto and let the printer answer for itself. Restart the print service after saving.")
@@ -452,7 +448,6 @@ pc:value("auto", translate("auto - decide from the printer model (recommended)")
 pc:value("1", translate("yes - colour printer"))
 pc:value("0", translate("no - monochrome printer"))
 pc.default = "auto"
-pc:depends("enabled", "1")
 pc.description = translate("Affects only how host-based and PCL/PS targets are rendered: when on, Ghostscript emits CMYK bitmaps (bitcmyk), when off 1-bit monochrome ones (pbmraw). For colour the encoder also receives -c (its input is headerless CMYK planes) and -g width x height (a CMYK stream carries no size header); missing either one yields a short file header and nothing on paper. Models containing Color / magicolor / CLP- / CLX- are detected as colour automatically; for types that are inherently colour (qpdl / lava / hp ...) do not switch this off when the model cannot be detected. The 'Standard - PCL5c / PCL6c' entries are colour by definition and ignore this setting.")
 
 local detect = p:option(DummyValue, "_pdl_detect", translate("What the printer reports"))
@@ -619,7 +614,6 @@ end
 -- Ghostscript re-rendering switch: the key knob for fast and slow hardware.
 pn = p:option(Flag, "render", translate("Re-render documents with Ghostscript"))
 pn.default = "1"
-pn:depends("enabled", "1")
 pn.description = translate("On: PDF/PostScript is rendered to a bitmap and then encoded for the printer -- best compatibility (AirPrint, iOS, Word, browsers all work), at a cost in CPU and RAM. Off: every byte goes straight to the printer (no gs, no encoder), cheapest, but PDF/PS jobs are rejected and clients must send the printer's native format.")
 
 pr = p:option(ListValue, "resolution", translate("Rendering resolution"))
@@ -649,6 +643,20 @@ w.default = "0"
 w:depends("render", "1")
 w:depends("type", "xqx")
 w.description = translate("Only xqx (host-based/GDI) types have an encoding stage to parallelise: PS/PDF jobs are split across several foo2xqx processes encoding at the same time, shortening the wait before printing starts. PCL/PostScript types are written straight out by Ghostscript and have no such stage. Auto uses the number of physical cores (hyper-threading is not counted twice) and caps it by free RAM and /tmp headroom: 2 on a dual-core 128 MB MT7621, 4 to 8 on quad/octa-core ARM or x86. Each page costs about 8 MB at 600 dpi; when memory is tight or 1200 dpi is selected it drops to 1 (parallelism off).")
+
+-- ---------------------------------------------------------------------------
+-- Raw 9100 print service (switch + port only; shared settings are above)
+-- ---------------------------------------------------------------------------
+r = m:section(TypedSection, "print", translate("Print service (port 9100)"))
+r.anonymous = true
+
+pe = r:option(Flag, "enabled", translate("Enable the raw 9100 print service"))
+pe.default = "1"
+
+pp = r:option(Value, "port", translate("Port"))
+pp.datatype = "port"
+pp.default = "9100"
+pp:depends("enabled", "1")
 
 -- ---------------------------------------------------------------------------
 -- IPP / AirPrint identity (F3: the printer name clients display)

@@ -475,8 +475,19 @@ msgstr "打印服务（9100 端口）"
 msgid "Printer Server Status"
 msgstr "martisprint · 状态"
 
+msgid "Printer configuration"
+msgstr "打印机配置"
+
 msgid "Printer device node"
 msgstr "打印机设备节点"
+
+msgid ""
+"Printer device, language and rendering settings. They apply to every print"
+" service (raw 9100 and IPP/AirPrint) and stay visible even when one of the"
+" services is disabled."
+msgstr ""
+"打印机设备、语言与渲染设置。对 9100 原始打印和 IPP/AirPrint 两个服务都生效，"
+"即使某个服务已关闭也会显示。"
 
 msgid "Printer not connected"
 msgstr "未连接打印机"
