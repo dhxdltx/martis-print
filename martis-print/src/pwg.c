@@ -264,7 +264,8 @@ int pwg_to_pbm(int in, int out, int want_dpi)
 	unsigned char sync[4];
 	unsigned char *row = NULL;
 	unsigned char *bits = NULL;
-	size_t rowcap = 0, bitscap = 0;
+	unsigned char *srow = NULL;
+	size_t rowcap = 0, bitscap = 0, srowcap = 0;
 	int pages = 0;
 
 	if (src_read(&s, sync, 4) < 0 || memcmp(sync, "RaS2", 4) != 0) {
@@ -300,16 +301,37 @@ int pwg_to_pbm(int in, int out, int want_dpi)
 			       width, height, xres, yres);
 			goto fail;
 		}
-		/* Refuse before writing any pixels: the encoder stage is fixed
-		 * at one grid and a page rasterised at another rate would come
-		 * out at the wrong size (half a sheet at 300 dpi). */
+		/* The encoder stage is fixed at one grid. A page rasterised at
+		 * a smaller rate that divides it evenly (typically 300 dpi from
+		 * a driver that ignores pwg-raster-document-resolution-supported)
+		 * is scaled up by pixel replication so the sheet keeps its
+		 * physical size. Any other mismatch is refused before a single
+		 * pixel is written. */
+		int sx = 1, sy = 1;
 		if (want_dpi > 0 && (xres != (uint32_t)want_dpi ||
 		                     yres != (uint32_t)want_dpi)) {
-			syslog(LOG_WARNING, "pwg: page is %ux%u dpi but this "
-			       "device encodes %d dpi -- refused", xres, yres,
-			       want_dpi);
+			if (xres == 0 || yres == 0 ||
+			    xres > (uint32_t)want_dpi ||
+			    yres > (uint32_t)want_dpi ||
+			    want_dpi % (int)xres != 0 ||
+			    want_dpi % (int)yres != 0) {
+				syslog(LOG_WARNING, "pwg: page is %ux%u dpi but "
+				       "this device encodes %d dpi -- refused",
+				       xres, yres, want_dpi);
+				goto fail;
+			}
+			sx = want_dpi / (int)xres;
+			sy = want_dpi / (int)yres;
+		}
+		if (width > PWG_MAX_DIM / (uint32_t)sx ||
+		    height > PWG_MAX_DIM / (uint32_t)sy) {
+			syslog(LOG_WARNING, "pwg: scaled page %ux%u exceeds "
+			       "the %u px limit", width * (uint32_t)sx,
+			       height * (uint32_t)sy, PWG_MAX_DIM);
 			goto fail;
 		}
+		uint32_t out_w = width * (uint32_t)sx;
+		uint32_t out_h = height * (uint32_t)sy;
 		if (order != ORDER_CHUNKED) {
 			syslog(LOG_WARNING, "pwg: colour order %u not supported "
 			       "(chunky only)", order);
@@ -341,7 +363,8 @@ int pwg_to_pbm(int in, int out, int want_dpi)
 		}
 
 		unsigned unit = (bpp + 7) / 8;          /* bytes per unit */
-		size_t out_row = ((size_t)width + 7) / 8;
+		unsigned colors = (kind == GRAY8) ? 1 : 3;
+		size_t out_row = ((size_t)out_w + 7) / 8;
 
 		if (bpl > rowcap) {
 			unsigned char *nr = realloc(row, bpl);
@@ -359,9 +382,22 @@ int pwg_to_pbm(int in, int out, int want_dpi)
 			bits = nb;
 			bitscap = out_row;
 		}
+		if (sx > 1) {
+			size_t need = (kind == K1)
+				? out_row
+				: (size_t)out_w * colors;
+			if (need > srowcap) {
+				unsigned char *ns = realloc(srow, need);
+				if (!ns) {
+					goto fail;
+				}
+				srow = ns;
+				srowcap = need;
+			}
+		}
 
 		char hd[64];
-		int hn = snprintf(hd, sizeof(hd), "P4\n%u %u\n", width, height);
+		int hn = snprintf(hd, sizeof(hd), "P4\n%u %u\n", out_w, out_h);
 		if (put_all(out, hd, (size_t)hn) < 0) {
 			goto fail;
 		}
@@ -390,11 +426,26 @@ int pwg_to_pbm(int in, int out, int want_dpi)
 			}
 			if (kind == K1) {
 				/* 1bpp Black: MSB-first, 1 = black -- the PBM
-				 * bit order already. Straight copy. */
-				memcpy(bits, row, out_row);
-				while (n--) {
-					if (put_all(out, bits, out_row) < 0) {
-						goto fail;
+				 * bit order already. Straight copy, with
+				 * horizontal bit replication when scaling. */
+				const unsigned char *sb = row;
+				if (sx > 1) {
+					memset(srow, 0, out_row);
+					for (uint32_t x = 0; x < out_w; x++) {
+						uint32_t sx0 = x / (uint32_t)sx;
+						if (row[sx0 >> 3] &
+						    (0x80u >> (sx0 & 7))) {
+							srow[x >> 3] |=
+							  (unsigned char)(0x80u >> (x & 7));
+						}
+					}
+					sb = srow;
+				}
+				for (unsigned k = 0; k < n; k++) {
+					for (int v = 0; v < sy; v++) {
+						if (put_all(out, sb, out_row) < 0) {
+							goto fail;
+						}
 					}
 				}
 			} else {
@@ -403,11 +454,30 @@ int pwg_to_pbm(int in, int out, int want_dpi)
 				 * repeating one dithered row would stripe a
 				 * grey page wherever the producer collapsed
 				 * identical source rows behind a repeat. */
+				const unsigned char *sb = row;
+				if (sx > 1) {
+					for (uint32_t x = 0; x < width; x++) {
+						const unsigned char *p =
+							row + (size_t)x * colors;
+						unsigned char *d = srow +
+							(size_t)x * (size_t)sx * colors;
+						for (int h = 0; h < sx; h++) {
+							memcpy(d + (size_t)h * colors,
+							       p, colors);
+						}
+					}
+					sb = srow;
+				}
 				for (unsigned k = 0; k < n; k++) {
-					row_to_bits(row, bits, width,
-					            kind == GRAY8 ? 1 : 3, y + k);
-					if (put_all(out, bits, out_row) < 0) {
-						goto fail;
+					for (int v = 0; v < sy; v++) {
+						uint32_t yo =
+							(y + k) * (uint32_t)sy +
+							(uint32_t)v;
+						row_to_bits(sb, bits, out_w,
+						            colors, yo);
+						if (put_all(out, bits, out_row) < 0) {
+							goto fail;
+						}
 					}
 				}
 			}
@@ -420,12 +490,19 @@ int pwg_to_pbm(int in, int out, int want_dpi)
 		pages++;
 		if (pages == 1) {
 			syslog(LOG_INFO, "pwg: %ux%u at %ux%u dpi (%.1fx%.1f mm), "
-			       "%ubpc/%ubpp colour space %u, %s",
+			       "%ubpc/%ubpp colour space %u, %s%s",
 			       width, height, xres, yres,
 			       width * 25.4 / xres, height * 25.4 / yres,
 			       bpc, bpp, cs,
 			       kind == K1 ? "black_1" :
-			       kind == GRAY8 ? "gray_8" : "srgb_24");
+			       kind == GRAY8 ? "gray_8" : "srgb_24",
+			       (sx > 1 || sy > 1) ? " (scaled up)" : "");
+			if (sx > 1 || sy > 1) {
+				syslog(LOG_INFO, "pwg: scaling %ux%u dpi page "
+				       "x%dx%d to %d dpi (%ux%u px)",
+				       xres, yres, sx, sy, want_dpi,
+				       out_w, out_h);
+			}
 		}
 		if (pages >= PWG_MAX_PAGES) {
 			syslog(LOG_WARNING, "pwg: stopping after %d pages", pages);
@@ -435,6 +512,7 @@ int pwg_to_pbm(int in, int out, int want_dpi)
 
 	free(row);
 	free(bits);
+	free(srow);
 	if (pages == 0) {
 		syslog(LOG_WARNING, "pwg: no pages in document");
 		return -1;
@@ -444,5 +522,6 @@ int pwg_to_pbm(int in, int out, int want_dpi)
 fail:
 	free(row);
 	free(bits);
+	free(srow);
 	return -1;
 }

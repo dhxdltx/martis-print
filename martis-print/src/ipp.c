@@ -1483,17 +1483,21 @@ static int submit_doc(int fd, off_t off, size_t doclen, const char *mime,
 		}
 		/* Both page headers carry their own rate -- PWG Raster in
 		 * HWResolution, URF in its dpi field -- and each decoder
-		 * refuses a mismatch itself. This check additionally honours
-		 * the printer-resolution job attribute when the client states
-		 * one. A page rasterised at another rate would otherwise come
-		 * out on paper at the wrong size. */
+		 * scales an integer-divisor rate (e.g. 300 -> 600 dpi) or
+		 * refuses a mismatch itself. The printer-resolution job
+		 * attribute is only a hint: if the client states a rate that
+		 * cannot be scaled to the encoder grid, refuse early. */
 		int rx = ip.job_res_x > 0 ? ip.job_res_x : ip.dpi_x;
 		int ry = ip.job_res_y > 0 ? ip.job_res_y : ip.dpi_y;
 		if (!is_urf && (rx != ip.dpi_x || ry != ip.dpi_y)) {
-			syslog(LOG_WARNING, "IPP: PWG Raster at %dx%d dpi but this "
-			       "device encodes %dx%d -- refused", rx, ry,
-			       ip.dpi_x, ip.dpi_y);
-			return ST_DOC_FORMAT;
+			if (rx <= 0 || ry <= 0 || rx > ip.dpi_x ||
+			    ry > ip.dpi_y || ip.dpi_x % rx != 0 ||
+			    ip.dpi_y % ry != 0) {
+				syslog(LOG_WARNING, "IPP: PWG Raster at %dx%d dpi "
+				       "cannot be scaled to the device's %dx%d dpi "
+				       "-- refused", rx, ry, ip.dpi_x, ip.dpi_y);
+				return ST_DOC_FORMAT;
+			}
 		}
 		char tmpl[] = "/tmp/martis-raster-XXXXXX";
 		int pfd = mkstemp(tmpl);

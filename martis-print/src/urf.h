@@ -21,10 +21,11 @@
  * already peeked at) into PBM on `out`.
  *
  * `want_dpi` is the rate the encoder downstream will encode at. A URF page
- * header carries its own dpi (unlike PWG, where only the IPP
- * printer-resolution attribute knows it), so the page is refused *before* any
- * pixels are written when the two disagree -- a 300 dpi page encoded as 600
- * comes out as half a sheet. Pass 0 to skip the check.
+ * header carries its own dpi. When it is a smaller rate that divides
+ * `want_dpi` evenly (300 -> 600, the rate Android print services pick), the
+ * page is upscaled by pixel replication so it keeps its physical size; any
+ * other mismatch is refused before pixels are written. Pass 0 to skip the
+ * check.
  *
  * Returns the number of pages written, or -1 when the stream is not URF this
  * build can handle (unknown bits per pixel, size mismatch, truncation).

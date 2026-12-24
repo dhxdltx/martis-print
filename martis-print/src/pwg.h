@@ -15,9 +15,10 @@
 /* Decode `in` (positioned at the "RaS2" sync word) into PBM on `out`.
  *
  * `want_dpi` is the rate the encoder stage will encode at; each page header
- * carries its own HWResolution, so a page rasterised at another rate is
- * refused *before* any pixels are written (a 300 dpi page encoded at 600
- * would print at half size). Pass 0 to skip the check.
+ * carries its own HWResolution. A page at a smaller rate that divides
+ * `want_dpi` evenly (300 -> 600) is upscaled by pixel replication so it keeps
+ * its physical size; any other mismatch is refused before pixels are written.
+ * Pass 0 to skip the check.
  *
  * Returns the number of pages written, or -1 when the stream is not PWG
  * Raster this build can handle (unknown colour space, truncation, ...).

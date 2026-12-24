@@ -242,7 +242,8 @@ int urf_to_pbm(int in, int out, int want_dpi)
 	unsigned char ph[URF_PAGE_HDR];
 	unsigned char *row = NULL;
 	unsigned char *bits = NULL;
-	size_t rowcap = 0;
+	unsigned char *srow = NULL;
+	size_t rowcap = 0, srowcap = 0;
 	int pages = 0;
 
 	if (src_read(&s, fh, sizeof(fh)) < 0 || memcmp(fh, "UNIRAST", 7) != 0) {
@@ -292,18 +293,37 @@ int urf_to_pbm(int in, int out, int want_dpi)
 			       width, height, dpi);
 			goto fail;
 		}
-		/* Refuse before writing any pixels: the encoder is fixed at one
-		 * rate, and scaling a page down rather than re-sampling it is
-		 * the only honest option. */
+		unsigned px = bpp / 8;
+
+		/* Android print services (and some Mac drivers) rasterise at
+		 * 300 dpi even though urf-supported offers RS300-600. The
+		 * encoder grid is fixed at want_dpi, so an integer multiple is
+		 * scaled up by pixel replication: the page keeps its physical
+		 * size (a 300 dpi A4 is 2480x3508 -> 4960x7016 at 600 dpi)
+		 * instead of being printed at half size. Anything that does
+		 * not divide the encoder rate is still refused before a
+		 * single pixel is written. */
+		int scale = 1;
 		if (want_dpi > 0 && (int)dpi != want_dpi) {
-			syslog(LOG_WARNING, "urf: page is %u dpi but this device "
-			       "encodes %d dpi -- refused", dpi, want_dpi);
+			if (dpi == 0 || dpi > (uint32_t)want_dpi ||
+			    want_dpi % (int)dpi != 0) {
+				syslog(LOG_WARNING, "urf: page is %u dpi but this "
+				       "device encodes %d dpi -- refused", dpi,
+				       want_dpi);
+				goto fail;
+			}
+			scale = want_dpi / (int)dpi;
+		}
+		uint32_t out_w = width * (uint32_t)scale;
+		uint32_t out_h = height * (uint32_t)scale;
+		if (out_w > 40000 || out_h > 40000) {
+			syslog(LOG_WARNING, "urf: scaled page %ux%u exceeds "
+			       "the 40000 px limit", out_w, out_h);
 			goto fail;
 		}
 
-		unsigned px = bpp / 8;
 		size_t in_row = (size_t)width * px;
-		size_t out_row = ((size_t)width + 7) / 8;
+		size_t out_row = ((size_t)out_w + 7) / 8;
 		if (in_row > rowcap) {
 			unsigned char *nr = realloc(row, in_row);
 			if (!nr) {
@@ -314,6 +334,20 @@ int urf_to_pbm(int in, int out, int want_dpi)
 			row = nr;
 			rowcap = in_row;
 		}
+		if (scale > 1) {
+			size_t need = (size_t)out_w * px;
+			if (need > srowcap) {
+				unsigned char *ns = realloc(srow, need);
+				if (!ns) {
+					syslog(LOG_WARNING, "urf: out of memory "
+					       "for a %u x %u scaled row",
+					       out_w, out_h);
+					goto fail;
+				}
+				srow = ns;
+				srowcap = need;
+			}
+		}
 		unsigned char *nb = realloc(bits, out_row);
 		if (!nb) {
 			syslog(LOG_WARNING, "urf: out of memory for %zu bits",
@@ -323,7 +357,7 @@ int urf_to_pbm(int in, int out, int want_dpi)
 		bits = nb;
 
 		char hd[64];
-		int hn = snprintf(hd, sizeof(hd), "P4\n%u %u\n", width, height);
+		int hn = snprintf(hd, sizeof(hd), "P4\n%u %u\n", out_w, out_h);
 		if (put_all(out, hd, (size_t)hn) < 0) {
 			goto fail;
 		}
@@ -348,12 +382,32 @@ int urf_to_pbm(int in, int out, int want_dpi)
 			if (y + n > height) {
 				n = height - y;
 			}
+			/* Horizontal nearest-neighbour expansion for a scaled
+			 * page: one source pixel becomes `scale` copies. */
+			const unsigned char *draw = row;
+			if (scale > 1) {
+				for (uint32_t x = 0; x < width; x++) {
+					const unsigned char *p =
+						row + (size_t)x * px;
+					unsigned char *d = srow +
+						(size_t)x * (size_t)scale * px;
+					for (int h = 0; h < scale; h++) {
+						memcpy(d + (size_t)h * px, p, px);
+					}
+				}
+				draw = srow;
+			}
 			/* Dither at each row's own y (Bayer phase follows the
-			 * row index), same as pwg.c. */
+			 * row index), same as pwg.c. A scaled source row
+			 * produces `scale` output rows. */
 			for (unsigned k = 0; k < n; k++) {
-				row_to_bits(row, bits, width, px, y + k);
-				if (put_all(out, bits, out_row) < 0) {
-					goto fail;
+				for (int v = 0; v < scale; v++) {
+					uint32_t yo = (y + k) * (uint32_t)scale +
+					              (uint32_t)v;
+					row_to_bits(draw, bits, out_w, px, yo);
+					if (put_all(out, bits, out_row) < 0) {
+						goto fail;
+					}
 				}
 			}
 			y += (unsigned)rep + 1;
@@ -365,9 +419,15 @@ int urf_to_pbm(int in, int out, int want_dpi)
 		pages++;
 		if (pages == 1) {
 			syslog(LOG_INFO, "urf: %ux%u (%.1fx%.1f mm), %ubpp, "
-			       "colour space %u, %u dpi", width, height,
+			       "colour space %u, %u dpi%s", width, height,
 			       width * 25.4 / dpi, height * 25.4 / dpi,
-			       bpp, cs, dpi);
+			       bpp, cs, dpi,
+			       scale > 1 ? " (scaled up)" : "");
+			if (scale > 1) {
+				syslog(LOG_INFO, "urf: scaling %u dpi page x%d "
+				       "to %d dpi (%ux%u px)", dpi, scale,
+				       want_dpi, out_w, out_h);
+			}
 		}
 		if (pages >= URF_MAX_PAGES) {
 			syslog(LOG_WARNING, "urf: stopping after %d pages", pages);
@@ -377,6 +437,7 @@ int urf_to_pbm(int in, int out, int want_dpi)
 
 	free(row);
 	free(bits);
+	free(srow);
 	if (pages == 0) {
 		syslog(LOG_WARNING, "urf: no pages in document");
 		return -1;
@@ -390,5 +451,6 @@ int urf_to_pbm(int in, int out, int want_dpi)
 fail:
 	free(row);
 	free(bits);
+	free(srow);
 	return -1;
 }

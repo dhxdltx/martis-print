@@ -134,5 +134,61 @@ if [ -f f1.pwg ]; then
 	decode urf f3.urf f3.pbm 600
 fi
 
+echo "== scaling: 300 dpi input -> 600 dpi encoder (Android URF / PWG) =="
+python3 - <<'PY' || bad "scaling fixture generation"
+import struct
+H = 1796
+# PWG black_1, 4x2 at 300 dpi: rows 0xA0 (1010...) and 0x50 (0101...)
+# scaled x2 -> 8x4: 0xCC, 0xCC, 0x33, 0x33
+h = bytearray(H)
+h[0:9] = b"PwgRaster"
+struct.pack_into(">II", h, 276, 300, 300)
+struct.pack_into(">II", h, 372, 4, 2)
+struct.pack_into(">I", h, 384, 1); struct.pack_into(">I", h, 388, 1)
+struct.pack_into(">I", h, 392, 1); struct.pack_into(">I", h, 396, 0)
+struct.pack_into(">I", h, 400, 3); struct.pack_into(">I", h, 420, 1)
+data = bytes([0, 0, 0xA0, 0, 0, 0x50])
+open("s1.pwg", "wb").write(b"RaS2" + bytes(h) + data)
+open("s1.pbm", "wb").write(b"P4\n8 4\n" + bytes([0xCC, 0xCC, 0x33, 0x33]))
+
+# URF 8bpp gray, 2x2 at 300 dpi: pixel row [0, 255], repeated twice.
+# scaled x2 -> 4x4, each output row = black black white white -> 0xC0
+ph = bytearray(32)
+ph[0] = 8; ph[1] = 0; ph[2] = 1; ph[3] = 2
+struct.pack_into(">III", ph, 12, 2, 2, 300)
+body = bytes([1, 255, 0x00, 0xff])
+open("s2.urf", "wb").write(b"UNIRAST\x00" + struct.pack(">I", 1) + bytes(ph) + body)
+open("s2.pbm", "wb").write(b"P4\n4 4\n" + bytes([0xC0] * 4))
+
+# URF 24bpp sRGB, 2x2 at 300 dpi: black then white pixel, repeated twice.
+ph = bytearray(32)
+ph[0] = 24; ph[1] = 1; ph[2] = 1; ph[3] = 2
+struct.pack_into(">III", ph, 12, 2, 2, 300)
+body = bytes([1, 255, 0, 0, 0, 255, 255, 255])
+open("s3.urf", "wb").write(b"UNIRAST\x00" + struct.pack(">I", 1) + bytes(ph) + body)
+open("s3.pbm", "wb").write(b"P4\n4 4\n" + bytes([0xC0] * 4))
+
+# 400 dpi does not divide 600 -> must still be refused (header is enough)
+ph = bytearray(32)
+ph[0] = 8; ph[1] = 0; ph[2] = 1; ph[3] = 2
+struct.pack_into(">III", ph, 12, 2, 2, 400)
+open("s4.urf", "wb").write(b"UNIRAST\x00" + struct.pack(">I", 1) + bytes(ph))
+h = bytearray(H)
+h[0:9] = b"PwgRaster"
+struct.pack_into(">II", h, 276, 400, 400)
+struct.pack_into(">II", h, 372, 4, 2)
+struct.pack_into(">I", h, 384, 1); struct.pack_into(">I", h, 388, 1)
+struct.pack_into(">I", h, 392, 1); struct.pack_into(">I", h, 396, 0)
+struct.pack_into(">I", h, 400, 3); struct.pack_into(">I", h, 420, 1)
+open("s5.pwg", "wb").write(b"RaS2" + bytes(h) + bytes([0, 0, 0]))
+PY
+if [ -f s1.pwg ]; then
+	decode pwg s1.pwg s1.pbm 600
+	decode urf s2.urf s2.pbm 600
+	decode urf s3.urf s3.pbm 600
+	must_refuse urf s4.urf 600 "400 dpi does not divide 600"
+	must_refuse pwg s5.pwg 600 "400 dpi does not divide 600"
+fi
+
 echo "== summary: pass=$pass fail=$fail =="
 [ $fail -eq 0 ]
