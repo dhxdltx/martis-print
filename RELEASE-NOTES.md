@@ -71,6 +71,20 @@ opkg install martis-print_1.0.0-6_mipsel_24kc.ipk \
 `/etc/config/martis-print` 保持 `option type 'xqx'`（或 `auto`，已能正确识别
 M1136）、`option paper 'A4'`、`option resolution '600x600'` 即可。
 
+### 已知问题
+
+- **iPhone（iOS）AirPrint 提交 300 dpi URF 被拒（未复现、未确认修复）**
+  - 反馈：iPhone 16E 通过 iOS 隔空打印（AirPrint）发送的 `image/urf` 为 300 dpi，
+    而打印机编码为 600 dpi，服务端以
+    `urf: page is 300 dpi but this device encodes 600 dpi -- refused` 拒绝，
+    无法打印输出；重新添加打印机、重启服务端、重启手机均无法解决。
+  - 对比：同一网络下 Mac 通过 AirPrint 输出的 URF 为 600 dpi，打印正常。
+  - 状态：本地没有 iPhone / iPad，无法复现和定位这个差异，**暂未修复**。本次
+    `1.0.0-6` 已为 Android 300 dpi URF 增加 300→600 dpi 整数倍放大，理论上同样
+    适用于 iOS 的 300 dpi 页面，但**尚未在 iOS 设备上验证**；若升级后仍复现，
+    请提供 `logread` 中 `martis-print` 的 `urf:` / `IPP:` 日志以及服务端保存的
+    `/tmp/martis-bad.urf`，以便进一步分析 iOS 的实际页面参数。
+
 ### 致谢
 
 - 感谢网友 **@伟大的博弈** 提供 HP LaserJet Professional M1136 MFP 实机，协助
