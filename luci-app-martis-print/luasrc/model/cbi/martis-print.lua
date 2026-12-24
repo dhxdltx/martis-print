@@ -92,7 +92,7 @@ local PRINTER_TYPES = {
 	-- can override it.
 	-- -z is not a cosmetic choice: the same encoder speaks different dialects
 	-- to different model families, and the wrong one prints garbage or nothing.
-	{ "xqx",     translate("Host-based - HP XQX: LaserJet M1005/M1120, P1005-P2014, M1212nf"),
+	{ "xqx",     translate("Host-based - HP XQX: LaserJet M1005/M1120/M1132/M1136, P1005-P2014, M1212nf"),
 	  translate("gs 1-bit bitmap -> foo2xqx"), "600 dpi", "mono", true },
 	{ "zjs",     translate("Host-based - ZjStream -z0: Minolta magicolor 2200/2300/2430, LaserJet 1000/1005"),
 	  translate("gs bitmap -> foo2zjs -z0"), "600 dpi", "auto", false },

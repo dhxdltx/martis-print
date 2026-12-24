@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -15,6 +16,7 @@
 #include <sys/time.h>
 #include <sys/stat.h>
 #include <dirent.h>
+#include <strings.h>
 #include <libusb-1.0/libusb.h>
 
 #define MAX_PRINTERS 8
@@ -513,6 +515,196 @@ static void write_json(const char *path, const printer_status_t *printers,
 	fclose(f);
 }
 
+/* ---------------------------------------------------------------- */
+/* Test print                                                        */
+/* ---------------------------------------------------------------- */
+/* The LuCI page cannot drive a printer directly: the daemon owns the
+ * device, the encoder and the job queue. It writes a small trigger file
+ * instead; we pick it up on the next poll cycle and submit a built-in
+ * PostScript page through the exact same queue / pipeline as a client
+ * job (so type=auto, xqx, zjs, PCL, PS and the parallel encoder are all
+ * exercised). A PostScript source works for every printer type: PS
+ * printers get it untouched in mode=auto, everything else renders it
+ * with Ghostscript and encodes it. */
+#define TEST_TRIGGER "/var/run/martis-print/test-print"
+
+static void ps_escape(char *dst, size_t cap, const char *src)
+{
+	size_t o = 0;
+	if (!cap) {
+		return;
+	}
+	for (const unsigned char *p = (const unsigned char *)src; p && *p; p++) {
+		unsigned char c = *p;
+		if (c < 0x20 || c > 0x7e) {
+			c = '?';
+		}
+		if ((c == '(' || c == ')' || c == '\\') && o + 1 < cap) {
+			dst[o++] = '\\';
+		}
+		if (o + 1 >= cap) {
+			break;
+		}
+		dst[o++] = (char)c;
+	}
+	dst[o] = '\0';
+}
+
+static void test_paper_pts(const char *paper, int *w, int *h)
+{
+	*w = 595; *h = 842;                  /* A4 */
+	if (!paper) {
+		return;
+	}
+	if (!strcasecmp(paper, "letter"))      { *w = 612; *h = 792; }
+	else if (!strcasecmp(paper, "legal"))  { *w = 612; *h = 1008; }
+	else if (!strcasecmp(paper, "A5"))     { *w = 420; *h = 595; }
+	else if (!strcasecmp(paper, "B5"))     { *w = 499; *h = 709; }
+	else if (!strcasecmp(paper, "A6"))     { *w = 298; *h = 420; }
+}
+
+static int build_test_page(char *out, size_t cap)
+{
+	int w, h;
+	test_paper_pts(pj_paper(), &w, &h);
+	int left = (w < 360) ? 24 : 50;
+	int right = w - left;
+	int top = h - 42;
+	int bottom = (h >= 600) ? 60 : 30;
+	int frame_top = top - 96;
+	int frame_w = right - left;
+
+	char when[40] = "";
+	time_t now = time(NULL);
+	struct tm tmv;
+	if (localtime_r(&now, &tmv)) {
+		strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S", &tmv);
+	}
+
+	char l_printer[200], l_info[240], l_date[128];
+	snprintf(l_printer, sizeof(l_printer), "Printer: %s",
+	         g_ipp_name[0] ? g_ipp_name : "Martis Print");
+	snprintf(l_info, sizeof(l_info), "Type: %s   Resolution: %s   Paper: %s",
+	         pj_pdl() && pj_pdl()[0] ? pj_pdl() : "?",
+	         pj_res() && pj_res()[0] ? pj_res() : "?",
+	         pj_paper() && pj_paper()[0] ? pj_paper() : "?");
+	snprintf(l_date, sizeof(l_date), "Date: %s", when);
+
+	char e_printer[420], e_info[500], e_date[280];
+	ps_escape(e_printer, sizeof(e_printer), l_printer);
+	ps_escape(e_info, sizeof(e_info), l_info);
+	ps_escape(e_date, sizeof(e_date), l_date);
+
+	int n = snprintf(out, cap,
+		"%%!PS-Adobe-3.0\n"
+		"%%%%BoundingBox: 0 0 %d %d\n"
+		"%%%%Pages: 1\n"
+		"%%%%EndComments\n"
+		"%%%%Page: 1 1\n"
+		"/Helvetica-Bold findfont 20 scalefont setfont\n"
+		"%d %d moveto (Martis Print - Test Page) show\n"
+		"/Helvetica findfont 11 scalefont setfont\n"
+		"%d %d moveto (%s) show\n"
+		"%d %d moveto (%s) show\n"
+		"%d %d moveto (%s) show\n"
+		"%d %d moveto (If this text is readable, the print pipeline is working.) show\n"
+		"1 setlinewidth\n"
+		"%d %d moveto %d 0 rlineto 0 %d rlineto %d 0 rlineto closepath stroke\n"
+		"0.5 setlinewidth\n"
+		"%d %d moveto %d %d lineto stroke\n"
+		"%d %d moveto %d %d lineto stroke\n",
+		w, h,
+		left, top,
+		left, top - 26, e_printer,
+		left, top - 44, e_info,
+		left, top - 62, e_date,
+		left, top - 80,
+		left, bottom, frame_w, frame_top - bottom, -frame_w,
+		left, bottom, right, frame_top,
+		left, frame_top, right, bottom);
+	if (n < 0 || (size_t)n >= cap) {
+		return -1;
+	}
+
+	/* Five grey patches (90% .. 10%) low inside the frame: a quick visual
+	 * check that the raster path resolves grey levels, not just black text. */
+	{
+		static const char *const grey[] = { "0.90", "0.70", "0.50", "0.30", "0.10" };
+		int px = left + 24;
+		int py = bottom + 24;
+		for (unsigned int i = 0; i < sizeof(grey) / sizeof(grey[0]); i++) {
+			if (px + 56 > right - 10) {
+				break;
+			}
+			n += snprintf(out + n, cap - (size_t)n,
+			              "%s setgray %d %d 56 20 rectfill\n",
+			              grey[i], px, py);
+			px += 66;
+			if ((size_t)n >= cap) {
+				return -1;
+			}
+		}
+	}
+
+	n += snprintf(out + n, cap - (size_t)n,
+		"0 setgray\n"
+		"/Helvetica findfont 9 scalefont setfont\n"
+		"%d %d moveto (Martis Print test page) show\n"
+		"showpage\n"
+		"%%%%EOF\n",
+		left, bottom - 16);
+	if (n < 0 || (size_t)n >= cap) {
+		return -1;
+	}
+	return n;
+}
+
+static int test_print_pending(void)
+{
+	if (access(TEST_TRIGGER, F_OK) != 0) {
+		return 0;
+	}
+	unlink(TEST_TRIGGER);
+
+	char ps[4096];
+	int len = build_test_page(ps, sizeof(ps));
+	if (len <= 0) {
+		syslog(LOG_WARNING, "test print: could not build the test page");
+		return 0;
+	}
+
+	char path[] = "/tmp/martis-test-XXXXXX";
+	int fd = mkstemp(path);
+	if (fd < 0) {
+		syslog(LOG_WARNING, "test print: mkstemp failed: %s", strerror(errno));
+		return 0;
+	}
+	unlink(path);                        /* anonymous inode: vanishes on close */
+	size_t done = 0;
+	while (done < (size_t)len) {
+		ssize_t wr = write(fd, ps + done, (size_t)len - done);
+		if (wr <= 0) {
+			syslog(LOG_WARNING, "test print: write failed: %s",
+			       strerror(errno));
+			close(fd);
+			return 0;
+		}
+		done += (size_t)wr;
+	}
+	if (lseek(fd, 0, SEEK_SET) != 0) {
+		syslog(LOG_WARNING, "test print: lseek failed: %s", strerror(errno));
+		close(fd);
+		return 0;
+	}
+	if (pj_submit_fd(fd, "ps", (size_t)len) != 0) {
+		close(fd);
+		syslog(LOG_WARNING, "test print: print queue is full");
+		return 0;
+	}
+	syslog(LOG_INFO, "test page queued (%d bytes)", len);
+	return 1;
+}
+
 static void usage(const char *p)
 {
 	fprintf(stderr,
@@ -533,7 +725,7 @@ static void usage(const char *p)
 	        "             and pick a type from it; falls back to xqx when the\n"
 	        "             printer reports nothing usable\n"
 	        "      -- host-based printers: no PDL, rasterised and encoded on the host\n"
-	        "      xqx    HP XQX      LaserJet M1005/M1120, P1005-P2014, M1212nf\n"
+	        "      xqx    HP XQX      LaserJet M1005/M1120/M1132/M1136, P1005-P2014, M1212nf\n"
 	        "      zjs    ZjStream -z0 Minolta magicolor 2200/2300/2430, LJ 1000/1005\n"
 	        "      zjs-z1 ZjStream -z1 LaserJet 1018/1020/1022/P2035/M1319\n"
 	        "      zjs-z2 ZjStream -z2 LaserJet Pro P1102/P1566/P1606dn\n"
@@ -827,6 +1019,8 @@ int main(int argc, char **argv)
 	const char *state = "initializing";
 	const char *err = "";
 
+	unlink(TEST_TRIGGER);        /* drop a stale request from before a restart */
+
 	while (g_running) {
 		/* A SANE/eSCL scan unplugs usblp from the printer interface; put it
 		 * back so printing keeps working without a replug. Only while no
@@ -897,6 +1091,9 @@ int main(int argc, char **argv)
 				break;
 			}
 			ipp_poll(0);
+			if (test_print_pending()) {
+				break;
+			}
 			if (time(NULL) >= until) {
 				break;
 			}

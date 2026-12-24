@@ -63,13 +63,21 @@ static const struct {
 	const char *needle;
 	const char *type;
 } model_map[] = {
-	/* ---- HP XQX: M1005/M1120/P1005-P2014/M1212 ---------------- */
+	/* ---- HP XQX: M1005/M1120/M1132/M1136/P1005-P2014/M1212 ---
+	 * The LaserJet Pro M1132/M1136/M1212/M1213/M1214/M1216/M1217
+	 * report CMD "ZJS,HBS,PJL,ACL,HTTP". That ZJS token only names the
+	 * Zenographics family: the stream these engines actually accept is
+	 * XQX (foo2xqx), so the model entry has to win over the CMD token. */
 	{ "M1005",           "xqx" },
 	{ "M1004",           "xqx" },
 	{ "M1006",           "xqx" },
 	{ "M1120",           "xqx" },
+	{ "M1132",           "xqx" },
+	{ "M1136",           "xqx" },
 	{ "M1212",           "xqx" },
+	{ "M1213",           "xqx" },
 	{ "M1214",           "xqx" },
+	{ "M1216",           "xqx" },
 	{ "M1217",           "xqx" },
 	{ "LASERJET P1005",  "xqx" },
 	{ "LASERJET P1006",  "xqx" },

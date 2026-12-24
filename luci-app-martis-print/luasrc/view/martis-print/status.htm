@@ -19,6 +19,11 @@
 	<div id="ps-consumables"></div>
 </div>
 
+<div class="cbi-section" data-page-node-id="testprintsec">
+	<h2><%:Test print%></h2>
+	<div id="ps-testprint"></div>
+</div>
+
 <div class="cbi-section" data-page-node-id="scansec">
 	<h2><%:Test scan%></h2>
 	<div id="ps-scan"></div>
@@ -63,6 +68,8 @@
 .ps-line-item{flex:1}
 .ps-btn{font-size:12px;padding:3px 10px;border:1px solid var(--line-2,#bbb);border-radius:5px;background:var(--s2,#f7f7f7);color:var(--text,#222);cursor:pointer;margin-left:6px}
 .ps-btn:hover{background:var(--s3,#eee)}
+.ps-btn[disabled]{opacity:.5;cursor:default}
+.ps-btn[disabled]:hover{background:var(--s2,#f7f7f7)}
 .ps-issues{margin:8px 0;padding:8px 10px;border-radius:6px;background:var(--err-soft,#fdecea);color:var(--err-text,#a93226);font-size:13px}
 .ps-issues.ok{background:var(--ok-soft,#eafaf1);color:var(--ok-text,#1e8449)}
 .ps-empty{color:var(--text-2,#666);font-size:13px;padding:8px 0}
@@ -406,6 +413,7 @@ function refreshSelected(){
 function render(d){
 	window._last = d;
 	var sw = d.software;
+	renderTestPrint(d);
 	renderScan(d);
 
 	var state = d.connection_state
@@ -442,12 +450,110 @@ function render(d){
 }
 
 /* ---------------------------------------------------------------- */
+/* Test print: the daemon prints a built-in page through its own      */
+/* pipeline. We only drop a trigger and watch the job counters.      */
+/* ---------------------------------------------------------------- */
+var testPrintBusy = false;
+var testPrintBase = null;
+var testPrintTimer = null;
+var testPrintMsg = null;
+
+function testPrintShowMsg(text, cls){
+	testPrintMsg = { t: text, c: cls || 'ps-meta' };
+	var el = document.getElementById('ps-testprint-msg');
+	if (el) {
+		el.className = testPrintMsg.c;
+		el.innerHTML = testPrintMsg.t;
+	}
+}
+
+function renderTestPrint(d){
+	var el = document.getElementById('ps-testprint');
+	if (!el) return;
+	var connected = !!(d && d.connection_state === 'connected');
+	var html = '<div class="ps-card">';
+	if (!connected) {
+		html += '<div class="ps-note"><%:The printer is not connected, so a test page cannot be printed.%></div>';
+	}
+	html += '<div class="ps-scan-row"><span class="ps-actions">'
+		+ '<button class="ps-btn" onclick="testPrintStart()"'
+		+ ((connected && !testPrintBusy) ? '' : ' disabled')
+		+ '><%:Print test page%></button>'
+		+ '</span></div>';
+	html += '<div class="ps-meta"><%:Prints a built-in test page through the server pipeline to the attached printer.%></div>';
+	html += '<div id="ps-testprint-msg" class="'
+		+ (testPrintMsg ? testPrintMsg.c : 'ps-meta') + '">'
+		+ (testPrintMsg ? testPrintMsg.t : '') + '</div>';
+	html += '</div>';
+	el.innerHTML = html;
+}
+
+function testPrintStart(){
+	if (testPrintBusy) return;
+	var cur = window._last || {};
+	var job = cur.job || {};
+	testPrintBase = { total: job.total || 0, failed: job.failed || 0 };
+	testPrintBusy = true;
+	testPrintShowMsg('<%:Submitting the test page...%>', 'ps-busy');
+	if (window._last) renderTestPrint(window._last);
+	xhrPost(PRINT_TEST_URL, {}, function(r){
+		if (!r || !r.ok) {
+			testPrintBusy = false;
+			testPrintShowMsg('<%:Failed to submit the test page%>: '
+				+ esc((r && (r.message || r.error)) || '?'), 'ps-bad');
+			if (window._last) renderTestPrint(window._last);
+			return;
+		}
+		testPrintShowMsg('<%:Test page submitted, printing...%>', 'ps-busy');
+		if (window._last) renderTestPrint(window._last);
+		testPrintPoll(0);
+	});
+}
+
+function testPrintPoll(n){
+	if (testPrintTimer) {
+		clearTimeout(testPrintTimer);
+		testPrintTimer = null;
+	}
+	if (n > 40) {
+		testPrintBusy = false;
+		testPrintShowMsg('<%:The test page was submitted but no job completion was reported; check the printer and the job error on this page.%>', 'ps-warn');
+		if (window._last) renderTestPrint(window._last);
+		return;
+	}
+	testPrintTimer = setTimeout(function(){
+		testPrintTimer = null;
+		xhrGet(STATUS_URL, function(d){
+			if (d) render(d);
+			var job = (d && d.job) || {};
+			var base = testPrintBase || { total: 0, failed: 0 };
+			if ((job.failed || 0) > base.failed) {
+				testPrintBusy = false;
+				testPrintShowMsg('<%:Test print failed%>: '
+					+ esc(job.last_error || '?'), 'ps-bad');
+				if (window._last) renderTestPrint(window._last);
+			} else if ((job.total || 0) > base.total && !job.active) {
+				testPrintBusy = false;
+				testPrintShowMsg('<%:Test page printed.%>', 'ps-ok');
+				if (window._last) renderTestPrint(window._last);
+			} else {
+				if (job.active) {
+					testPrintShowMsg('<%:Test page submitted, printing...%>', 'ps-busy');
+				}
+				testPrintPoll(n + 1);
+			}
+		});
+	}, 1000);
+}
+
+/* ---------------------------------------------------------------- */
 /* Test scan (SANE -> BMP). Everything is written to /tmp (tmpfs).    */
 /* ---------------------------------------------------------------- */
 var SCAN_START_URL = '<%=url('admin/services/martis-print/scan_start')%>';
 var SCAN_STATE_URL = '<%=url('admin/services/martis-print/scan_state')%>';
 var SCAN_IMAGE_URL = '<%=url('admin/services/martis-print/scan_image')%>';
 var SCAN_CLEAN_URL = '<%=url('admin/services/martis-print/scan_clean')%>';
+var PRINT_TEST_URL = '<%=url('admin/services/martis-print/print_test')%>';
 var SERVICE_URL    = '<%=url('admin/services/martis-print/service')%>';
 var STATUS_URL     = '<%=url('admin/services/martis-print/status_json')%>';
 

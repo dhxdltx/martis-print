@@ -22,7 +22,7 @@
  *   language, so the host rasterises each page and wraps it in a vendor
  *   stream. One entry per encoder family (the foo2zjs tools):
  *
- *     xqx      HP XQX       LaserJet M1005/M1120, P1005-P2014, M1212nf
+ *     xqx      HP XQX       LaserJet M1005/M1120/M1132/M1136, P1005-P2014, M1212nf
  *     zjs      ZjStream     LaserJet 1000/1005, Minolta magicolor 2200/2300
  *     zjs-z1   ZjStream -z1 LaserJet 1018/1020/1022/P2035/M1319
  *     zjs-z2   ZjStream -z2 LaserJet Pro P1102/P1566/P1606dn

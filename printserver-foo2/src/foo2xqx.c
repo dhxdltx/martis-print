@@ -6,7 +6,13 @@ This program converts pbm (B/W) images and 1-bit-per-pixel cmyk images
 is some information about the ZJS format at http://ddk.zeno.com.
 
 With this utility, you can print to some HP printers, such as these:
+     - HP LaserJet P1005/P1006/P1007/P1008	B/W
+     - HP LaserJet P1505			B/W
+     - HP LaserJet P2014			B/W
      - HP LaserJet M1005 MFP		B/W
+     - HP LaserJet M1120 MFP		B/W
+     - HP LaserJet Pro M1132s / M1136 MFP	B/W
+     - HP LaserJet Pro M1212nf MFP		B/W
 
 AUTHORS
 This program began life as Robert Szalai's 'pbmtozjs' program.  It
@@ -158,7 +164,7 @@ long JbgOptions[5] =
     /* L0 */
     128,
     /* MX */
-    16,
+    0,
     /* MY */
     0
 };

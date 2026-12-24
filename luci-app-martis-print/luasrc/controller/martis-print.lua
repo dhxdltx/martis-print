@@ -110,6 +110,12 @@ local SCAN_DIR   = "/tmp/scans"
 local SCAN_STATE = "/tmp/scans/state.json"
 local SCAN_PROG  = "/usr/bin/printscan"
 
+-- Test print: the daemon owns the printer device and the job queue, so the
+-- UI only drops a trigger file into its runtime directory and picks the page
+-- up on the next poll. The test page itself is built by martis-print.
+local PRINT_TEST_TRIGGER = "/var/run/martis-print/test-print"
+local PRINT_TEST_DIR     = "/var/run/martis-print"
+
 local function service_running(name)
 	local jsonc = require "luci.jsonc"
 	local r = luci.util.exec(
@@ -310,6 +316,10 @@ function index()
 	entry({"admin", "services", "martis-print", "service"},
 		call("action_service"), nil).leaf = true
 
+	-- Test print (built-in PostScript page through the daemon's own queue)
+	entry({"admin", "services", "martis-print", "print_test"},
+		call("action_print_test"), nil).leaf = true
+
 	-- Test scan (SANE -> BMP, RAM only)
 	entry({"admin", "services", "martis-print", "scan_start"},
 		call("action_scan_start"), nil).leaf = true
@@ -335,6 +345,7 @@ function action_status_json()
 		updated = 0,
 		connection_state = "unknown",
 		error = "",
+		job = {},
 		software = { deps = {}, scan_deps = {}, services = {}, issues = {} },
 	}
 	local d = nil
@@ -374,6 +385,11 @@ function action_status_json()
 		data.workers = d.workers
 		data.device_status_raw = d.device_status_raw
 		data.printer_id = d.printer_id
+		-- Job counters/errors. The test print button uses total/failed/
+		-- active/last_error to report whether the page actually went out.
+		if type(d.job) == "table" then
+			data.job = d.job
+		end
 	else
 		-- Status file missing or unparseable: the daemon is not providing
 		-- data. Report it as an error rather than implying "no printer".
@@ -591,6 +607,35 @@ function action_scan_clean()
 	os.remove(SCAN_STATE)
 	luci.http.prepare_content("application/json")
 	luci.http.write(jsonc.stringify({ ok = true }))
+end
+
+-- Test print: ask the daemon to print its built-in page. The daemon watches
+-- PRINT_TEST_TRIGGER on its poll loop and queues the page like any client job
+-- (same gs/encoder pipeline), so this also works when the 9100 and IPP
+-- listeners are switched off.
+function action_print_test()
+	local jsonc = require "luci.jsonc"
+	local fs = require "nixio.fs"
+	local res = { ok = false, error = "" }
+
+	if fs.access("/usr/bin/martis-print") == nil then
+		res.error = _("The print daemon martis-print is not installed")
+	elseif not service_running("martis-print") then
+		res.error = _("The print status service is not running")
+	elseif fs.access(PRINT_TEST_DIR) == nil then
+		res.error = _("The print status directory is missing (the print status service may not be running)")
+	else
+		local okw, werr = fs.writefile(PRINT_TEST_TRIGGER, tostring(os.time()) .. "\n")
+		if okw then
+			res.ok = true
+		else
+			res.error = string.format(_("Cannot write the test print request: %s"),
+				tostring(werr or "?"))
+		end
+	end
+
+	luci.http.prepare_content("application/json")
+	luci.http.write(jsonc.stringify(res))
 end
 
 function action_service()

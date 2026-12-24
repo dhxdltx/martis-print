@@ -203,8 +203,8 @@ msgstr ""
 "主机型 · HBPL2 —— Dell 1355/C1765、Epson AcuLaser、Fuji Xerox DocuPrint、Xerox"
 " 3045/6015"
 
-msgid "Host-based - HP XQX: LaserJet M1005/M1120, P1005-P2014, M1212nf"
-msgstr "主机型 · HP XQX —— LaserJet M1005/M1120、P1005~P2014、M1212nf"
+msgid "Host-based - HP XQX: LaserJet M1005/M1120/M1132/M1136, P1005-P2014, M1212nf"
+msgstr "主机型 · HP XQX —— LaserJet M1005/M1120/M1132/M1136、P1005~P2014、M1212nf"
 
 msgid "Host-based - HP ZjStream colour: Color LaserJet 1600/2600n/CP1215"
 msgstr "主机型 · HP ZjStream 彩色 —— Color LaserJet 1600/2600n/CP1215"
@@ -941,3 +941,45 @@ msgstr "｜但驱动缺失：%s，请安装 %s，或把类型固定为 PCL/PS �
 
 msgid "| unavailable: %s -- install %s"
 msgstr "｜不可用：%s，请安装 %s"
+
+msgid "Test print"
+msgstr "测试打印"
+
+msgid "Print test page"
+msgstr "打印测试页"
+
+msgid "Prints a built-in test page through the server pipeline to the attached printer."
+msgstr "通过服务端打印流程向已连接的打印机输出一张内置测试页。"
+
+msgid "The printer is not connected, so a test page cannot be printed."
+msgstr "打印机未连接，无法打印测试页。"
+
+msgid "Submitting the test page..."
+msgstr "正在提交测试页..."
+
+msgid "Failed to submit the test page"
+msgstr "提交测试页失败"
+
+msgid "Test page submitted, printing..."
+msgstr "测试页已提交，正在打印..."
+
+msgid "The test page was submitted but no job completion was reported; check the printer and the job error on this page."
+msgstr "测试页已提交，但未检测到作业完成；请检查打印机及页面上的作业错误信息。"
+
+msgid "Test print failed"
+msgstr "测试打印失败"
+
+msgid "Test page printed."
+msgstr "测试页已打印完成。"
+
+msgid "The print daemon martis-print is not installed"
+msgstr "打印服务程序 martis-print 未安装"
+
+msgid "The print status service is not running"
+msgstr "打印状态服务未运行"
+
+msgid "The print status directory is missing (the print status service may not be running)"
+msgstr "打印状态目录不存在（打印状态服务可能未运行）"
+
+msgid "Cannot write the test print request: %s"
+msgstr "无法写入测试打印请求：%s"

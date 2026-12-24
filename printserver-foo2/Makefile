@@ -15,7 +15,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=printserver-foo2
 PKG_VERSION:=20201003
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=Martis <martis@example.com>
 
@@ -56,7 +56,7 @@ define Package/printserver-foo2/description
   rasterise every page and wrap it in a vendor-specific stream. This package
   contains the complete foo2zjs encoder family, one tool per protocol:
 
-    foo2xqx     HP XQX      LaserJet M1005/M1120, P1005-P2014, M1212nf
+    foo2xqx     HP XQX      LaserJet M1005/M1120/M1132/M1136, P1005-P2014, M1212nf
     foo2zjs     ZjStream    LaserJet 1000/1005/1018/1020/1022/P2035,
                             LaserJet Pro P1102/P1566/P1606dn/CP1025nw,
                             Minolta/KM magicolor 2200/2300/2430

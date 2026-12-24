@@ -80,7 +80,7 @@
 
 | `print.type` | 适用机型 | 管线 |
 |---|---|---|
-| `xqx` | HP LaserJet M1005 / M1120、P1005~P2014、M1212nf | `pbmraw` → `foo2xqx` |
+| `xqx` | HP LaserJet M1005 / M1120 / M1132 / M1136、P1005~P2014、M1212nf | `pbmraw` → `foo2xqx` |
 | `zjs` / `zjs-z1` / `zjs-z2` | LJ 1000/1005 + magicolor 2200~2430 · LJ 1018~1022 · LJ Pro P1102~P1606 | `pbmraw` → `foo2zjs -z0/-z1/-z2` |
 | `zjs-z3` | LJ Pro CP1025nw（彩色） | `bitcmyk` → `foo2zjs -z3` |
 | `hp` | Color LaserJet 1600 / 2600n / CP1215 | `bitcmyk` → `foo2hp` |
