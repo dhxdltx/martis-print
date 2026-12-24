@@ -17,6 +17,7 @@ Tested Hardware:
 |MIPSLE|Xiaomi R3G|Mediatek MT7621AT 880MHz Dual Core,256MB RAM,128MB Flash，USB 3.0|
 |X86-64|HP t420 thin Client|AMD GX-209JA 1GHz Dual Core,2GB RAM,8GB USB Flash,USB2.0|
 |Printer|HP LaserJet M1005|Laser,Monochrome,MFP,USB,Host-Rendered|
+|Printer|HP LaserJet Professional M1136 MFP|Laser,Monochrome,MFP,USB,Host-Rendered (hardware provided by @伟大的博弈)|
 
 ## At a glance
 
@@ -152,20 +153,21 @@ Details that bite in practice:
   render with `bitcmyk` and the encoder also gets `-c` (the CMYK stream has no
   header) and `-g WxH` (it carries no page geometry).
 
-## Packages (10)
+## Packages (11)
 
 | Package | Role | Needed |
 |---|---|---|
-| `martis-print` **1.0.0-1** | The daemon: IPP:631 + Raw:9100 + status / consumables + service orchestration + type detection | yes |
+| `martis-print` **1.0.0-6** | The daemon: IPP:631 + Raw:9100 + status / consumables + service orchestration + type detection + test print | yes |
 | `printserver-gs` **10.05.1-8** | Ghostscript 10.05.1, built in-tree with built-in fonts and CMaps (36 devices); needed for PDF / PS / JPEG rendering and PCL/PS output | as needed |
-| `luci-app-martis-print` **1.0.0-4** | LuCI app: toggles, status, consumables, printer type, test scan | recommended |
-| `luci-i18n-martis-print-zh-cn` **261106.55291** | Chinese language pack (236 entries). Without it the UI is English | optional |
-| `printserver-foo2` **20201003-2** | The foo2zjs family: 9 encoders covering 18 host-based dialects | as needed |
+| `luci-app-martis-print` **1.0.0-10** | LuCI app: toggles, status, consumables, printer type, test print, test scan | recommended |
+| `luci-i18n-martis-print-zh-cn` **261224.47222** | Chinese language pack. Without it the UI is English | optional |
+| `printserver-foo2` **20201003-3** | The foo2zjs family: 9 encoders covering 18 host-based dialects | as needed |
 | `printserver-spl` **2.0.2-7** | SpliX (`rastertoqpdl`) + 4 PPDs, for Samsung SPL models | as needed |
 | `printserver-brlaser` **20230221-2** | brlaser (`rastertobrlaser`), Brother HBP/GDI models | as needed |
 | `airsane` **2026-01-01-3** | eSCL / AirScan scan server (SANE frontend) | optional |
 | `printscan` **1.0.0-6** | One-shot scan → BMP CLI behind the LuCI test-scan button | optional |
 | `sane-backend-hpljm1005` **1.4.0-2** | SANE backend for the **M1005 / M1120 scan head only** | optional |
+| `sane-backend-hpm1136` **0.1.0-2** | SANE backend for the **M1136 / M1132 scan head** (Marvell platform; needs `libsane` + `libusb-1.0`) | optional |
 
 > **Ghostscript is not required.** Both driverless raster paths (PWG Raster and
 > Apple URF) decode and encode server-side, and `print.mode=raw` passes bytes
@@ -384,6 +386,7 @@ duplicated po entry.
 | brlaser round trip | **29/29 + 24/24** pass: decoded by **unmodified upstream `brdecode.cc`**, payloads byte-identical |
 | eSCL scanning | `ScannerCapabilities` 200, `POST ScanJobs` 201, `NextDocument` 200; **NAPS2 discovers it over mDNS** and scans |
 | MIPS16 | After `PKG_BUILD_FLAGS:=no-mips16` on `printserver-gs`: `-mips16` hits 1672 → 0, ELF `Flags 0x74001005 → 0x70001005` |
+| M1136 print & scan (real device, by @伟大的博弈) | `print.type=xqx` (`foo2xqx` `MX=0`) prints normally; `sane-backend-hpm1136` scans normally |
 
 > The PCL5 / PCL5c / PCL5e / PCL6 / PostScript and 19 legacy conclusions rest on
 > **byte-level checks** (x86 VM, no printer, everything written to files).
@@ -393,11 +396,16 @@ duplicated po entry.
 
 ## Documentation
 
-This repository ships this file, the Chinese `README.md`, and the licence files
-(`LICENSE`, `LICENSES/`, `THIRD-PARTY-NOTICES.md`). The client contract,
+This repository ships this file, the Chinese `README.md`, the release notes
+`RELEASE-NOTES.md`, and the licence files (`LICENSE`, `LICENSES/`,
+`THIRD-PARTY-NOTICES.md`). The client contract,
 implementation notes and verification logs mentioned above are internal
 documents and are not published here.
 | `扫描与配置项-第五轮实现说明.md` | Scan stack and the option inventory |
+
+## Acknowledgements
+
+- Thanks to **@伟大的博弈** for providing an HP LaserJet Professional M1136 MFP and verifying printing and scanning on it.
 
 ## Licence
 

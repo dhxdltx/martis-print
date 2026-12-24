@@ -11,6 +11,7 @@
 |MIPSLE|Xiaomi R3G|Mediatek MT7621AT 880MHz Dual Core,256MB RAM,128MB Flash，USB 3.0|
 |X86-64|HP t420 thin Client|AMD GX-209JA 1GHz Dual Core,2GB RAM,8GB USB Flash,USB2.0|
 |打印机|HP LaserJet M1005|Laser,Monochrome,MFP,USB,Host-Rendered|
+|打印机|HP LaserJet Professional M1136 MFP|Laser,Monochrome,MFP,USB,Host-Rendered（网友 @伟大的博弈 提供实机）|
 
 ## 能力一览
 
@@ -113,20 +114,21 @@
   （`qpdl` 同时覆盖彩色 CLP-300 和单色 CLX-3160）。`auto` 跟随打印机自报的型号；
   彩色作业走 `bitcmyk`，编码器同时拿到 `-c`（CMYK 流没有文件头）与 `-g WxH`（没有几何信息）。
 
-## 安装包（10 个）
+## 安装包（11 个）
 
 | 包 | 作用 | 必需 |
 |---|---|---|
-| `martis-print` **1.0.0-1** | 本体：IPP:631 + Raw:9100 + 状态 / 耗材 + 服务编排 + 类型判定 | 是 |
+| `martis-print` **1.0.0-6** | 本体：IPP:631 + Raw:9100 + 状态 / 耗材 + 服务编排 + 类型判定 + 测试打印 | 是 |
 | `printserver-gs` **10.05.1-8** | Ghostscript 10.05.1（自编，内建字体与 CMap，36 个驱动）；PDF / PS / JPEG 渲染与 PCL/PS 输出需要 | 按需 |
-| `luci-app-martis-print` **1.0.0-4** | LuCI 界面：开关、状态、耗材、类型、测试扫描 | 建议 |
-| `luci-i18n-martis-print-zh-cn` **261106.55291** | 中文语言包（236 条）。不装则界面为英文 | 可选 |
-| `printserver-foo2` **20201003-2** | foo2zjs 全家桶：9 个编码器，覆盖 18 个主机型方言档 | 按需 |
+| `luci-app-martis-print` **1.0.0-10** | LuCI 界面：开关、状态、耗材、类型、测试打印、测试扫描 | 建议 |
+| `luci-i18n-martis-print-zh-cn` **261224.47222** | 中文语言包。不装则界面为英文 | 可选 |
+| `printserver-foo2` **20201003-3** | foo2zjs 全家桶：9 个编码器，覆盖 18 个主机型方言档 | 按需 |
 | `printserver-spl` **2.0.2-7** | SpliX（`rastertoqpdl`）+ 4 个 PPD，三星 SPL 机型 | 按需 |
 | `printserver-brlaser` **20230221-2** | brlaser（`rastertobrlaser`），Brother HBP/GDI 机型 | 按需 |
 | `airsane` **2026-01-01-3** | eSCL / AirScan 扫描服务（SANE 前端） | 可选 |
 | `printscan` **1.0.0-6** | 一次性扫描 → BMP 命令行工具，供 LuCI「测试扫描」使用 | 可选 |
 | `sane-backend-hpljm1005` **1.4.0-2** | **仅** M1005 / M1120 扫描头的 SANE 后端 | 可选 |
+| `sane-backend-hpm1136` **0.1.0-2** | M1136 / M1132 扫描头的 SANE 后端（Marvell 平台，需 `libsane` + `libusb-1.0`） | 可选 |
 
 > **Ghostscript 不是必需的。** PWG Raster / Apple URF 两条免驱栅格路径在服务端解码、编码，
 > 以及 `print.mode=raw` 直通，都不经过 gs；整机没装 gs 时它们仍照常通告并出纸（见
@@ -307,6 +309,7 @@ make package/luci-app-martis-print/compile
 | 原生驱动 3 类型 / 21 设备 | **95/95** 通过：故意喂错 300×300，守护进程仍强制设备自身栅格（240×72 … 1200×600） |
 | brlaser 编解码往返 | **29/29 + 24/24** 通过：用**未改动的上游 `brdecode.cc`** 解码，载荷逐字节一致 |
 | eSCL 扫描 | `ScannerCapabilities` 200、`POST ScanJobs` 201、`NextDocument` 200；**NAPS2 通过 mDNS 自动发现**并正常扫描 |
+| M1136 打印与扫描（真机，网友 @伟大的博弈） | `print.type=xqx`（`foo2xqx` `MX=0`）正常出纸；`sane-backend-hpm1136` 扫描出图正常 |
 | MIPS16 | `printserver-gs` 加 `PKG_BUILD_FLAGS:=no-mips16` 后，编译日志 `-mips16` 命中 1672 → 0，ELF `Flags 0x74001005 → 0x70001005` |
 
 > 说明：PCL5 / PCL5c / PCL5e / PCL6 / PostScript 与 19 台 legacy 设备的结论建立在
@@ -315,10 +318,14 @@ make package/luci-app-martis-print/compile
 
 ## 文档
 
-文档方面，仓库只随附本文件、英文版 `README.en.md` 与许可文件（`LICENSE`、`LICENSES/`、
+文档方面，仓库只随附本文件、英文版 `README.en.md`、更新说明 `RELEASE-NOTES.md` 与许可文件（`LICENSE`、`LICENSES/`、
 `THIRD-PARTY-NOTICES.md`）。正文里提到的 `客户端开发指南.md`、`客户端参考实现.md`、
 `打印通路-实现与验证.md`、`部署安装与验证记录.md` 等，是实现阶段留下的内部文档，
 **不随仓库发布**。
+
+## 致谢
+
+- 感谢网友 **@伟大的博弈** 提供 HP LaserJet Professional M1136 MFP 实机，验证了打印与扫描功能。
 
 ## 许可
 
