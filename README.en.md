@@ -7,6 +7,8 @@ phones and PCs can use directly. It runs on OpenWrt, is configured through LuCI,
 and speaks nothing but standard protocols — **IPP / AirPrint** and **eSCL** — so
 clients need no dedicated app, driver or vendor tool.
 
+> Intro video (Bilibili): <https://www.bilibili.com/video/BV1Wx2xz5E5n>
+
 > The project takes its name from the author's handle, **Martis**. What it does
 > is small: make a USB-only printer speak the protocols that today's phones and
 > PCs already know.
